@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>相関関係シミュレータ</title>
+<meta name="claude:search" content="高校数学の相関を学ぶ授業用ツール「相関関係シミュレータ」。最初に授業モード(先生が用意した3つのお題をイラスト付きの導入画面から順に学ぶ)と自学モード(自分で組み合わせを選ぶ)を選ぶ。最初の点は自分で座標を読んで打ち、r をゲージのスライダーで予想してから計算する。点をドラッグして r の変化を見る実験モードつき。岩手県の市町村と47都道府県の統計データ(SSDSE)を格納。ポップアップで2つの変数を選んで予想し、表をタップして正方形の散布図にプロット、手書きの楕円で判定、相関係数で確認、ポップアップで考察を書く。ステップを①〜⑥の順に1つずつ進め、注目する場所以外は薄く表示される。平均線や正負の領域で色分けする表示もある。横長のChromebook画面向けのシンプルな学習アプリ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 落ち着いた実験ノート。生徒が迷わない、静かで明快な道具。
+   IDEA: 実験の手順書。上の道しるべ①〜⑥、左上の「いまやること」で1歩ずつ。見るべき場所だけが明るくなる。
+   PICTURE: 正方形の散布図(タップした点・平均線・正負の色分け・手描きの楕円と長軸)。
+   COLOUR and TYPE: 白とインクの黒、現在のステップと手描き線はオレンジ、正=朱/負=青。BIZ UDPゴシック。
+   LAYOUT: 左に「案内→データ表(小)→予想と結果」、右に大きな正方形の散布図。 */
+:root{color-scheme:light dark;
+--bg:light-dark(#efefec,#0f1013);--card:light-dark(#ffffff,#1a1b20);--ink:light-dark(#17181c,#ececec);
+--mut:light-dark(#686b73,#9a9da6);--line:light-dark(#e2e2de,#2c2e35);--soft:light-dark(#f5f5f2,#22242a);
+--pos:light-dark(#d9482b,#ff7a5c);--neg:light-dark(#2563d6,#6aa0ff);--non:light-dark(#7d8088,#9a9da6);
+--pen:#ff7a1a;--penSoft:light-dark(#fff1e6,#3a2414);--hi:light-dark(#fff3cf,#3a3216);--hiline:#f5b301}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;transition:transform .12s}
+button:active:not(:disabled){transform:scale(.96)}
+button:disabled{cursor:not-allowed;opacity:.4}
+:focus-visible{outline:3px solid var(--hiline);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+header{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;white-space:nowrap}
+header h1 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--ink);color:var(--card);margin-right:8px;font-size:14px}
+.hr{display:flex;gap:6px}
+.steps{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center}
+.st{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);white-space:nowrap;padding:5px 11px 5px 5px;border-radius:99px;transition:background .3s}
+.st i{font-style:normal;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--soft);border:1.5px solid var(--line);font-weight:700;font-size:12px}
+.st.done{color:var(--ink)}
+.st.done i{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.st.now{background:var(--penSoft);color:var(--ink);font-weight:700}
+.st.now i{background:var(--pen);border-color:var(--pen);color:#fff;animation:pulse 1.6s infinite}
+.bar{width:20px;height:2px;background:var(--line);flex:none}
+.bar.done{background:var(--ink)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgb(255 122 26/.55)}70%{box-shadow:0 0 0 8px rgb(255 122 26/0)}100%{box-shadow:0 0 0 0 rgb(255 122 26/0)}}
+.ib{flex:none;height:36px;min-width:36px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:13px;padding:0 10px;white-space:nowrap}
+.ib:hover:not(:disabled){background:var(--soft)}
+.labb{border-color:var(--ink);font-weight:700}
+body.labmode .labb,body.labmode .labb:hover{background:var(--ink);color:var(--card)}
+body.labmode .steps,body.labmode #restartBtn{display:none}
+</style>
+<header>
+  <h1><b>r</b>相関関係シミュレータ<span class="mbadge" id="mBadge" hidden></span></h1>
+  <nav class="steps" id="steps" aria-label="進み具合"></nav>
+  <div class="hr"><button class="ib labb" id="labBtn">実験モード</button><button class="ib" id="restartBtn">最初から</button><button class="ib" id="logBtn">記録を見る</button></div>
+</header>
+
+<style>
+.hold{min-height:0;padding:10px;display:flex;justify-content:center}
+main{width:var(--sw,100%);display:grid;grid-template-columns:var(--lw,360px) var(--pw,1fr);gap:10px;min-height:0}
+main[hidden]{display:none}
+.lcol{display:flex;flex-direction:column;gap:10px;min-height:0}
+/* 注目させる演出 */
+.zone{transition:opacity .4s,filter .4s,box-shadow .4s}
+.zone.dim{opacity:.28;filter:saturate(.4)}
+.zone.lit{box-shadow:0 0 0 3px var(--pen),0 10px 28px rgb(255 122 26/.22)}
+.topic{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px 8px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);text-align:left;animation:flash .5s ease-out}
+.topic svg{width:40px;height:40px;flex:none}
+.topic b{font-size:13px;line-height:1.25;display:block}
+.topic small{font-size:10.5px;color:var(--mut);display:block}
+.topic .tx{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--mut);margin-bottom:-2px}
+.topic .tx em{font-style:normal;font-weight:700;color:#fff;background:var(--pen);border-radius:99px;padding:1px 9px}
+.topic .tm{display:flex;align-items:center;gap:6px;min-width:0}
+.topic .tm:nth-of-type(2){grid-column:span 2}
+.guide{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;padding:8px;border-radius:12px;background:var(--penSoft);border:1.5px solid var(--pen)}
+.guide.flash{animation:flash .55s ease-out}
+@keyframes flash{0%{transform:translateY(-6px);opacity:0}60%{transform:translateY(1px)}100%{transform:none;opacity:1}}
+.gnum{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pen);color:#fff;font-weight:700;font-size:16px}
+.gtxt{line-height:1.3}
+.gtxt b{display:block;font-size:15px}
+.gtxt span{font-size:12px;color:var(--mut)}
+.gbtn{grid-column:1/-1;display:flex;gap:6px}
+.gbtn:empty{display:none}
+.gbtn .tb{flex:1}
+.gbtn .tb.go,.gbtn .tb.pri{flex:1.4}
+.tb{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:13.5px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.tb:hover:not(:disabled){filter:brightness(.97)}
+.tb.pri{background:var(--ink);color:var(--card);border-color:var(--ink);font-weight:700}
+.tb.go{background:var(--pen);color:#fff;border-color:var(--pen);font-weight:700}
+.tb.go:not(:disabled){animation:nudge 2.4s ease-in-out infinite}
+@keyframes nudge{0%,80%,100%{box-shadow:0 0 0 0 rgb(255 122 26/0)}88%{box-shadow:0 0 0 6px rgb(255 122 26/.25)}}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.tpane{flex:none}
+.tw{height:163px;overflow:auto;border-radius:12px;scroll-behavior:smooth}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;z-index:1;background:var(--card);font-size:11px;color:var(--mut);font-weight:700;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);line-height:1.25;height:30px}
+th:first-child,td:first-child{text-align:left}
+td{padding:0 8px;height:33px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr{user-select:none}
+.tpane.act tbody tr{cursor:pointer}
+.tpane.act tbody tr:hover{background:var(--soft)}
+tbody tr.on td{background:var(--soft)}
+tbody tr.on td:first-child{box-shadow:inset 4px 0 0 var(--ink)}
+tbody tr.last td{background:var(--hi)}
+tbody tr.last td:first-child{box-shadow:inset 4px 0 0 var(--hiline)}
+</style>
+<div class="hold" id="hold">
+<main id="main">
+<div class="lcol">
+  <button class="topic" id="topic" hidden aria-label="お題を見る"></button>
+  <div class="guide zone" id="guide">
+    <span class="gnum" id="gnum">1</span>
+    <div class="gtxt"><b id="gtitle"></b><span id="gsub"></span></div>
+    <div class="gbtn" id="gbtn"></div>
+  </div>
+  <section class="pane tpane zone" id="tpane" aria-label="データ">
+    <div class="tw" id="tw"><table><thead id="thd"></thead><tbody id="tbd"></tbody></table></div>
+  </section>
+
+<style>
+.res{flex:1;padding:10px 12px;overflow:auto}
+.res h2{font-size:13px;margin:0 0 6px;font-weight:700;display:flex;justify-content:space-between;gap:8px}
+.res h2 small{font-weight:400;color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12.5px;line-height:1.3;min-height:72px;padding:7px 4px;border-radius:12px;background:var(--soft);text-align:center}
+.cr .chip{font-size:12.5px;padding:4px 9px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cr .chip.empty{font-size:12px;padding:4px 0}
+.cr.wait{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}
+.cr .n{font-weight:700;margin-right:3px}
+.cr.pop{animation:crpop 1.1s ease-out}
+@keyframes crpop{0%{box-shadow:0 0 0 0 var(--pen);transform:scale(1)}25%{transform:scale(1.04);box-shadow:0 0 0 4px var(--pen)}100%{box-shadow:0 0 0 0 transparent;transform:scale(1)}}
+.chip{display:inline-block;padding:4px 12px;border-radius:99px;font-size:13.5px;font-weight:700;color:#fff;background:var(--non);white-space:nowrap}
+.chip.c0,.chip.c1{background:var(--pos)}.chip.c3,.chip.c4{background:var(--neg)}
+.chip.c1,.chip.c3{opacity:.8}
+.chip.empty{background:transparent;color:var(--mut);font-weight:400;padding:4px 0;font-size:12.5px}
+.rbox{margin-top:10px;padding:8px 10px 6px;border-radius:12px;background:var(--soft)}
+.rbox.pop{animation:crpop 1.1s ease-out}
+.rtop{display:flex;align-items:baseline;justify-content:space-between}
+.rtop span{font-size:13px;color:var(--mut)}
+.rv{font-size:36px!important;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.05;color:var(--ink)!important}
+.meter{position:relative;display:grid;grid-template-columns:15fr 25fr 20fr 25fr 15fr;height:26px;border-radius:13px;overflow:visible;margin:8px 0 3px;font-size:11px;font-weight:700;color:#fff;text-align:center;line-height:26px;background:linear-gradient(90deg,var(--neg) 0%,color-mix(in srgb,var(--neg) 55%,var(--line)) 27%,var(--line) 50%,color-mix(in srgb,var(--pos) 55%,var(--line)) 73%,var(--pos) 100%)}
+.meter span{white-space:nowrap;overflow:hidden}
+.meter span{text-shadow:0 1px 2px rgb(0 0 0/.25)}
+.meter span:nth-child(3){color:var(--mut);text-shadow:none}
+.meter i{position:absolute;top:-6px;width:6px;height:38px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--card);transform:translateX(-50%);display:none}
+.meter b{position:absolute;top:-9px;width:4px;height:44px;border-radius:2px;background:var(--pen);transform:translateX(-50%);display:none}
+.meter b em{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-style:normal;font-size:10.5px;font-weight:700;color:var(--pen);white-space:nowrap;line-height:1.2}
+#rSlider{position:absolute;left:0;right:0;top:-10px;width:100%;height:46px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:grab;touch-action:none}
+#rSlider::-webkit-slider-runnable-track{height:46px;background:transparent}
+#rSlider::-moz-range-track{height:46px;background:transparent}
+#rSlider::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:46px;border-radius:12px;background:var(--pen);border:3px solid #fff;box-shadow:0 2px 8px rgb(0 0 0/.3)}
+#rSlider::-moz-range-thumb{width:20px;height:42px;border-radius:12px;background:var(--pen);border:3px solid #fff;box-shadow:0 2px 8px rgb(0 0 0/.3)}
+.rbox.slide{box-shadow:0 0 0 3px var(--pen);background:var(--penSoft)}
+.rbox.slide .rv{color:var(--pen)!important}
+.rdiff{margin-top:6px;font-size:13px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rdiff b{color:var(--pen)}
+.ticks{position:relative;height:15px;font-size:11px;color:var(--mut)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.kin{margin-top:10px;padding:10px;border-radius:12px;border:2px solid var(--pen);background:var(--penSoft);animation:flash .5s ease-out}
+.kin .q{font-size:14px;font-weight:700;display:block}
+.kin .note{margin:2px 0 6px}
+.kin textarea{width:100%;min-height:70px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px;font-size:15px;line-height:1.5}
+.kin textarea:disabled{opacity:.75}
+.kfoot{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-top:6px}
+.kfoot details{font-size:12.5px;color:var(--mut);padding-top:10px}
+.kfoot details ul{margin:4px 0 0;padding-left:18px}
+.kfoot .tb{flex:none}
+body.k6 #gap{display:none}
+body.late #tpane{display:none}
+body.k6 .cr{min-height:62px;gap:4px;padding:5px 4px}
+body.k6 .rv{font-size:28px!important}
+body.k6 .rbox{margin-top:6px;padding:6px 10px 4px}
+@media (max-height:600px){body.k6 .cr{min-height:56px;padding:4px}body.k6 .res h2{margin-bottom:3px}.kin .note{display:none}.kin textarea{min-height:52px}.kin{margin-top:6px;padding:8px}}
+.gap{margin-top:8px;font-size:13px;padding:7px 10px;border-radius:9px;background:var(--penSoft)}
+@media (max-height:600px){.cr{min-height:64px}.tw{height:130px}.rv{font-size:30px!important}.guide{padding:6px}.gtxt b{font-size:14px}}
+</style>
+  <section class="pane res zone" id="rpane" aria-label="予想と結果">
+    <h2>予想と結果<small id="pairName"></small></h2>
+    <div class="cmp">
+      <div class="cr" id="r2"><span><span class="n">②</span>あなたの予想</span><span id="oPred"></span></div>
+      <div class="cr" id="r4"><span><span class="n">④</span>楕円で判定</span><span id="oEll"></span></div>
+      <div class="cr" id="r5"><span><span class="n">⑤</span>相関係数で判定</span><span id="oR"></span></div>
+    </div>
+    <div class="rbox" id="rbox">
+      <div class="rtop"><span id="rlab">相関係数 r</span><span class="rv" id="rv">—</span></div>
+      <div class="meter" id="meter"><span>強い負</span><span>弱い負</span><span>なし</span><span>弱い正</span><span>強い正</span><b id="pk"><em>予想</em></b><i id="mk"></i><input type="range" id="rSlider" min="-1" max="1" step="0.01" value="0" aria-label="rの予想" hidden></div>
+      <div class="ticks"><span style="left:0">−1</span><span style="left:15%">−0.7</span><span style="left:40%">−0.2</span><span style="left:50%">0</span><span style="left:60%">0.2</span><span style="left:85%">0.7</span><span style="left:100%">1</span></div>
+    </div>
+      <div class="rdiff" id="rdiff" hidden></div>
+    <div class="gap" id="gap" hidden></div>
+    <div class="kin" id="kin" hidden>
+      <label class="q" for="t1" id="q1">なぜその結果になったと考えられますか?</label>
+      <p class="note" id="q1sub"></p>
+      <textarea id="t1" placeholder="例:〜と予想したが、実際は…だった。その理由は、…だからだと考えられる。"></textarea>
+      <div class="kfoot"><details><summary>考えるヒント</summary><ul>
+        <li>一方が増えると、もう一方が増える(減る)理由は?</li>
+        <li>相関があっても、原因と結果の関係(因果関係)とは限らない</li>
+        <li>両方に影響する「別の要因」はないか?</li>
+        <li>ほかの点から大きく離れた点(外れ値)はないか?</li>
+        <li>データの数は十分か?偶然の可能性は?</li>
+      </ul></details><button class="tb go" id="saveBtn">この結果を記録</button></div>
+    </div>
+  </section>
+</div>
+
+<style>
+.plot{padding:8px}
+.fig{position:relative;flex:1;min-height:240px;border-radius:10px;background:var(--card)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.fig.draw canvas{cursor:crosshair}
+.fig.draw{box-shadow:inset 0 0 0 2px var(--pen)}
+.opts{position:absolute;right:14px;bottom:52px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.tg{height:32px;border:1px solid var(--line);border-radius:99px;background:var(--card);padding:0 11px 0 7px;font-size:12px;display:inline-flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgb(0 0 0/.08)}
+.sw{display:inline-block;width:26px;height:15px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:.2s}
+[aria-pressed=true] .sw{background:var(--hiline)}
+[aria-pressed=true] .sw::after{left:13px}
+#quadBtn[aria-pressed=true] .sw{background:linear-gradient(90deg,var(--neg),var(--pos))}
+.reveal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;text-align:center;padding:18px 30px;border-radius:20px;background:var(--card);box-shadow:0 18px 50px rgb(0 0 0/.25);border:3px solid currentColor;white-space:nowrap}
+.reveal small{display:block;font-size:14px;color:var(--mut);font-weight:700}
+.reveal b{display:block;font-size:clamp(30px,5vw,46px);line-height:1.15}
+.reveal span{display:block;font-size:20px;font-weight:700;margin-top:2px}
+.reveal.show{animation:rv-in .5s cubic-bezier(.2,1.6,.4,1) forwards}
+.reveal.hide{animation:rv-out .45s ease-in forwards}
+@keyframes rv-in{to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@keyframes rv-out{from{transform:translate(-50%,-50%) scale(1);opacity:1}to{transform:translate(-50%,-50%) scale(.85);opacity:0}}
+.rc0,.rc1{color:var(--pos)}.rc3,.rc4{color:var(--neg)}.rc2{color:var(--non)}
+</style>
+<section class="pane plot zone" id="ppane" aria-label="散布図">
+  <div class="fig" id="fig">
+    <canvas id="cv" aria-label="散布図"></canvas>
+    <div class="opts">
+      <button class="tg" id="meanBtn" aria-pressed="false"><span class="sw"></span>平均線</button>
+      <button class="tg" id="quadBtn" aria-pressed="false"><span class="sw"></span>正・負で色分け</button>
+      <button class="tg" id="judgeBtn" aria-pressed="true"><span class="sw"></span>楕円の自動判定</button>
+    </div>
+    <div class="reveal" id="reveal"><small id="rvS"></small><b id="rvB"></b><span id="rvT"></span></div>
+    <div class="hit" id="hit"></div>
+  </div>
+</section>
+</main>
+
+<style>
+.hit{position:absolute;left:0;top:0;transform:translate(-50%,-130%) scale(.5);opacity:0;pointer-events:none;white-space:nowrap;padding:8px 14px;border-radius:14px;background:var(--card);box-shadow:0 8px 24px rgb(0 0 0/.2);font-weight:700;font-size:14px;text-align:center;border:2px solid var(--line);z-index:3}
+.hit b{display:block;font-size:22px;line-height:1.2}
+.hit.perfect{border-color:var(--hiline);color:light-dark(#9a6a00,#ffd257)}
+.hit.perfect b{font-size:30px}
+.hit.show{animation:hit-in .45s cubic-bezier(.2,1.8,.4,1) forwards}
+.hit.out{animation:hit-out .35s ease-in forwards}
+@keyframes hit-in{to{transform:translate(-50%,-130%) scale(1);opacity:1}}
+@keyframes hit-out{from{transform:translate(-50%,-130%) scale(1);opacity:1}to{transform:translate(-50%,-160%) scale(.9);opacity:0}}
+.labp{flex:1;padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.labp h2{margin:0;font-size:16px}
+.labp p{margin:0;font-size:13px;color:var(--mut);line-height:1.6}
+.labp select{width:100%;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:0 8px;font-size:13.5px}
+.lsel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;font-size:12.5px}
+.cnt{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cnt div{border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700}
+.cnt div b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.cnt .cp{background:color-mix(in srgb,var(--pos) 14%,var(--card));color:var(--pos)}
+.cnt .cn{background:color-mix(in srgb,var(--neg) 14%,var(--card));color:var(--neg)}
+#lmk{transition:none}
+.trash{position:absolute;top:24px;right:26px;width:96px;padding:8px 6px 6px;border-radius:16px;border:2px dashed var(--line);background:color-mix(in srgb,var(--card) 88%,transparent);color:var(--mut);display:grid;justify-items:center;gap:2px;font-size:10.5px;line-height:1.3;text-align:center;pointer-events:none;transition:transform .15s,border-color .15s,background .15s,color .15s}
+.trash svg{width:34px;height:34px}
+.trash.near{border-color:var(--neg);color:var(--neg)}
+.trash.hot{transform:scale(1.18);border:2px solid var(--pos);background:color-mix(in srgb,var(--pos) 16%,var(--card));color:var(--pos)}
+.trash.gulp{animation:gulp .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes gulp{0%{transform:scale(1.18)}40%{transform:scale(.85) rotate(-6deg)}70%{transform:scale(1.08) rotate(4deg)}100%{transform:none}}
+.delbox{border-radius:10px;padding:6px 8px;background:var(--soft);font-size:12px;color:var(--mut)}
+.delbox div{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.delbox button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:3px 10px;font-size:12.5px;min-height:30px}
+.delbox button::after{content:" ↩";color:var(--mut)}
+</style>
+<main id="labMain" hidden>
+  <div class="lcol">
+    <section class="pane labp">
+      <h2>実験モード:点を動かして r の変化を見よう</h2>
+      <p>散布図の点を指でドラッグすると、平均線・色分け・相関係数 r がその場で変わります。右上のごみ箱へ運ぶと、その点をデータから外せます(外れ値を外すと r はどう変わる?)。</p>
+      <div class="lsel">
+        <span>データ</span><select id="lDs"></select>
+        <span>横軸 x</span><select id="lX"></select>
+        <span>縦軸 y</span><select id="lY"></select>
+      </div>
+      <div class="rbox" style="margin:0">
+        <div class="rtop"><span>相関係数 r</span><span class="rv" id="lrv">—</span></div>
+        <div class="meter"><span>強い負</span><span>弱い負</span><span>なし</span><span>弱い正</span><span>強い正</span><i id="lmk" style="display:block"></i></div>
+        <div class="ticks"><span style="left:0">−1</span><span style="left:15%">−0.7</span><span style="left:40%">−0.2</span><span style="left:50%">0</span><span style="left:60%">0.2</span><span style="left:85%">0.7</span><span style="left:100%">1</span></div>
+      </div>
+      <div class="cnt"><div class="cp">赤の領域(正)<b id="lcp">0点</b></div><div class="cn">青の領域(負)<b id="lcn">0点</b></div></div>
+      <p>赤の領域(平均より右上・左下)の点が多く、平均から遠いほど r はプラスに、青の領域(左上・右下)が多いほどマイナスになります。</p>
+      <div class="delbox" id="delBox" hidden><span>外した点(タップで戻す)</span><div id="delList"></div></div>
+      <div class="row"><button class="tb" id="lReset" style="flex:1">↺ すべて元に戻す</button><span class="note" id="lMoved"></span></div>
+    </section>
+  </div>
+  <section class="pane plot"><div class="fig" id="lfig"><canvas id="lcv" aria-label="実験用の散布図"></canvas>
+    <div class="trash" id="trash" aria-label="ごみ箱"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="15" width="28" height="27" rx="4" fill="currentColor" opacity=".9"/><rect x="7" y="9" width="34" height="6" rx="3" fill="currentColor"/><rect x="19" y="4" width="10" height="5" rx="2" fill="currentColor"/><path d="M18 21v15M24 21v15M30 21v15" stroke="var(--card)" stroke-width="2.6" stroke-linecap="round"/></svg><span>ここへ運ぶと<br>データから外す</span></div>
+  </div></section>
+</main>
+</div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.42);display:none;place-items:center;padding:14px;z-index:32}
+.ov.open{display:grid;animation:fade .18s}
+.ov.open .dlg{animation:up .3s cubic-bezier(.2,1.3,.4,1)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(16px) scale(.97);opacity:0}}
+.dlg{background:var(--card);border-radius:18px;width:min(780px,100%);max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgb(0 0 0/.25)}
+.dh{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);gap:8px}
+.dh h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.dh h3 i{font-style:normal;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pen);color:#fff;font-size:14px}
+.db{padding:12px 16px;overflow:auto;display:grid;gap:10px}
+.df{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
+.df .tb{min-width:200px}
+.note{font-size:12px;color:var(--mut)}
+.lab{font-size:12px;color:var(--mut);margin-bottom:4px;display:block}
+.dsTabs{display:flex;gap:6px;flex-wrap:wrap}
+.dsTabs button{height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:13.5px}
+.dsTabs button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--card);font-weight:700}
+.axes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ax h4{margin:0 0 6px;font-size:14px}
+.ax h4 em{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:var(--soft);margin-right:6px;font-size:12px}
+.vl{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.vl button{min-height:40px;padding:4px 8px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:13.5px;text-align:left;line-height:1.25}
+.vl button[aria-pressed=true]{border-color:var(--pen);background:var(--penSoft);font-weight:700}
+.slots{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.slot{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:8px 12px;border-radius:12px;border:2px dashed var(--line);background:var(--card);min-height:58px}
+.slot em{grid-row:1/3;font-style:normal;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--soft);font-weight:700}
+.slot span{font-size:11.5px;color:var(--mut)}
+.slot b{font-size:15px;line-height:1.25}
+.slot[aria-pressed=true]{border:2px solid var(--pen);background:var(--penSoft);box-shadow:0 0 0 4px rgb(255 122 26/.15)}
+.slot[aria-pressed=true] em{background:var(--pen);color:#fff}
+.times{font-size:20px;color:var(--mut)}
+.vlist{display:grid;gap:8px}
+.grp h5{margin:0 0 4px;font-size:12px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{position:relative;min-height:36px;padding:4px 11px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:13.5px}
+.chips button:hover{background:var(--soft)}
+.chips button.isx,.chips button.isy{border-color:var(--pen);background:var(--penSoft);font-weight:700;padding-left:30px}
+.chips button.isx::before,.chips button.isy::before{content:"x";position:absolute;left:6px;top:50%;transform:translateY(-50%);width:19px;height:19px;border-radius:50%;background:var(--pen);color:#fff;font-size:11px;display:grid;place-items:center;line-height:1}
+.chips button.isy::before{content:"y";background:var(--ink);color:var(--card)}
+.pairPrev{font-size:15px;text-align:center;padding:8px;border-radius:10px;background:var(--soft)}
+.pairPrev b{color:var(--pen)}
+.pg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pg button{border:2px solid var(--line);border-radius:14px;background:var(--card);padding:10px 6px 8px;display:grid;gap:6px;justify-items:center;font-size:14px;font-weight:700}
+.pg button svg{width:100%;max-width:110px;aspect-ratio:1;border-radius:8px;background:var(--soft)}
+.pg button[aria-pressed=true]{border-color:var(--pen);background:var(--penSoft)}
+.pg .c0,.pg .c1{color:var(--pos)}.pg .c3,.pg .c4{color:var(--neg)}.pg .c2{color:var(--non)}
+.sumr{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+textarea{width:100%;min-height:76px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px;font-size:15px;line-height:1.5}
+.q{font-size:14px;font-weight:700;display:block;margin-bottom:4px}
+details{font-size:12.5px;color:var(--mut)}
+summary{cursor:pointer}
+details ul{margin:4px 0 0;padding-left:18px}
+.db textarea.mono{min-height:140px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.db input[type=text]{height:38px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:0 10px;width:100%;font-size:14px}
+.row{display:flex;gap:6px;align-items:center}
+.rec{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.rec p{margin:4px 0 0;white-space:pre-wrap}
+.toast{z-index:40!important;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:8px 16px;border-radius:99px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+.toast.show{opacity:1}
+@media (max-width:1300px){.st{padding-right:8px;font-size:12px}.bar{width:10px}}
+@media (max-width:1180px){.st span{display:none}.st.now span{display:inline}.st{padding-right:5px}.st.now{padding-right:11px}}
+@media (max-width:620px){.axes{grid-template-columns:1fr}.pg{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:900px),(max-height:470px){
+  .app{height:auto}main{width:100%;grid-template-columns:minmax(0,1fr)}
+  .pane{overflow:visible}.fig{min-height:min(92vw,560px)}
+  header{flex-wrap:wrap;gap:6px}.steps{position:static;transform:none;overflow-x:auto;max-width:100%;order:3}}
+</style>
+
+<!-- ① 組み合わせ -->
+<div class="ov" id="pairOv" role="dialog" aria-modal="true" aria-labelledby="pairH">
+  <div class="dlg">
+    <div class="dh"><h3 id="pairH"><i>1</i>調べる2つのデータを選ぼう</h3><button class="ib" data-close>閉じる</button></div>
+    <div class="db">
+      <div><span class="lab">データセット</span><div class="dsTabs" id="dsTabs"></div></div>
+      <div class="slots">
+        <button class="slot" data-s="x"><em>x</em><span>横軸</span><b id="sx"></b></button>
+        <span class="times">×</span>
+        <button class="slot" data-s="y"><em>y</em><span>縦軸</span><b id="sy"></b></button>
+      </div>
+      <p class="note" id="slotHint" style="margin:-4px 0 0;text-align:center"></p>
+      <div class="vlist" id="vList"></div>
+      <p class="note" id="dsNote" style="margin:0"></p>
+    </div>
+    <div class="df"><button class="ib" id="impBtn">＋ データを追加</button><button class="tb go" id="pairOk">この組み合わせで決定 →</button></div>
+  </div>
+</div>
+
+<!-- ② 予想 -->
+<div class="ov" id="predOv" role="dialog" aria-modal="true" aria-labelledby="predH">
+  <div class="dlg" style="width:min(820px,100%)">
+    <div class="dh"><h3 id="predH"><i>2</i>散布図を見る前に、予想しよう</h3><button class="ib" data-close>閉じる</button></div>
+    <div class="db">
+      <div class="pairPrev" id="predQ"></div>
+      <div class="pg" id="predGrid"></div>
+      <p class="note" style="margin:0">いちばん近いと思うものを1つ選ぼう。確定すると変更できません。</p>
+    </div>
+    <div class="df"><span class="note">判定の目安:強い |r|≧0.7/弱い 0.2≦|r|<0.7/相関なし |r|<0.2</span><button class="tb go" id="predOk" disabled>予想を確定 →</button></div>
+  </div>
+</div>
+
+<!-- ⑥ 考察 -->
+<div class="ov" id="impOv" role="dialog" aria-modal="true" aria-labelledby="impH">
+  <div class="dlg">
+    <div class="dh"><h3 id="impH">データを追加(CSV)</h3><button class="ib" data-close>閉じる</button></div>
+    <div class="db">
+      <p class="note" style="margin:0">1行目は項目名、1列目はラベル(番号・日付など)、2列目以降が数値データです。項目名を「グループ名|項目名」にすると、選ぶ画面でグループ分けされます。Excelで「CSV UTF-8」形式で保存したファイルか、セル範囲をコピーして貼り付けてもOK(タブ区切りも読めます)。追加したデータはこの端末のブラウザに保存されます。</p>
+      <input type="text" id="impName" placeholder="データセットの名前(例:47都道府県のデータ)">
+      <input type="file" id="impFile" accept=".csv,.txt,text/csv">
+      <textarea class="mono" id="impText" placeholder="番号,身長(cm),体重(kg)&#10;1,165.0,51.9&#10;2,167.1,57.9"></textarea>
+      <div class="row"><button class="tb pri" id="impAdd">追加する</button><span class="note" id="impMsg"></span></div>
+      <div id="impList"></div>
+    </div>
+  </div>
+</div>
+<div class="ov" id="logOv" role="dialog" aria-modal="true" aria-labelledby="logH">
+  <div class="dlg">
+    <div class="dh"><h3 id="logH">検証の記録</h3><div class="row"><button class="ib" id="logCopy">すべてコピー</button><button class="ib" id="logDel">全消去</button><button class="ib" data-close>閉じる</button></div></div>
+    <div class="db" id="logBody"></div>
+  </div>
+</div>
+
+<!-- モード選択 -->
+<style>
+.full{position:fixed;inset:0;z-index:8;background:var(--bg);display:none;place-items:center;padding:16px;overflow:auto}
+.full.open{display:grid;animation:fade .25s}
+.mwrap{width:min(860px,100%);display:grid;gap:18px;text-align:center}
+.mwrap h2{margin:0;font-size:clamp(24px,3.4vw,34px);line-height:1.2}
+.mwrap h2 b{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:11px;background:var(--ink);color:var(--card);margin-right:10px;font-size:22px;vertical-align:-6px}
+.mwrap>p{margin:0;color:var(--mut)}
+.mcards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mc{display:grid;gap:10px;justify-items:center;text-align:center;padding:22px 18px 18px;border-radius:20px;border:2px solid var(--line);background:var(--card);transition:transform .15s,border-color .15s,box-shadow .15s}
+.mc:hover{transform:translateY(-3px);border-color:var(--pen);box-shadow:0 12px 30px rgb(0 0 0/.1)}
+.mc svg{width:110px;height:110px}
+.mc b{font-size:22px}
+.mc span{font-size:13.5px;color:var(--mut);line-height:1.6}
+.mc em{font-style:normal;font-size:12px;font-weight:700;padding:3px 12px;border-radius:99px;background:var(--penSoft);color:var(--pen)}
+/* お題の導入画面 */
+.iwrap{width:min(920px,100%);display:grid;gap:10px;text-align:center}
+.itag{justify-self:center;font-size:13px;font-weight:700;padding:5px 14px;border-radius:99px;background:var(--pen);color:#fff}
+.iwrap h2{margin:0;font-size:clamp(22px,3vw,30px);line-height:1.25;text-wrap:balance}
+.iwrap h2 i{font-style:normal;color:var(--mut);font-weight:400;margin:0 .3em}
+.ipair{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+.icard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 14px 12px;display:grid;gap:6px;justify-items:center}
+/* 導入画面:順番に表示 */
+.seq .itag{animation:sq-drop .5s cubic-bezier(.2,1.5,.4,1) both}
+.seq h2{animation:sq-up .55s ease-out .15s both}
+.seq .icard:first-child{animation:sq-left .7s cubic-bezier(.2,1.2,.4,1) .4s both}
+.seq .ix{animation:sq-pop .5s cubic-bezier(.2,1.8,.4,1) .75s both}
+.seq .icard:last-child{animation:sq-right .7s cubic-bezier(.2,1.2,.4,1) .55s both}
+.seq .icard svg{animation:sq-pop .6s cubic-bezier(.2,1.6,.4,1) both}
+.seq .icard:first-child svg{animation-delay:.7s}.seq .icard:last-child svg{animation-delay:.85s}
+.seq .iq{animation:sq-up .55s ease-out 1.15s both}
+.seq .ipg button{animation:sq-up .45s ease-out both}
+.seq .ipg button:nth-child(1){animation-delay:1.45s}.seq .ipg button:nth-child(2){animation-delay:1.53s}.seq .ipg button:nth-child(3){animation-delay:1.61s}.seq .ipg button:nth-child(4){animation-delay:1.69s}.seq .ipg button:nth-child(5){animation-delay:1.77s}
+.seq .ifoot{animation:sq-up .5s ease-out 2s both}
+.seq .mwrap h2{animation:sq-up .55s ease-out both}
+.seq .mwrap>p{animation:sq-up .55s ease-out .15s both}
+.seq .mc:first-child{animation:sq-left .7s cubic-bezier(.2,1.2,.4,1) .3s both}
+.seq .mc:last-child{animation:sq-right .7s cubic-bezier(.2,1.2,.4,1) .42s both}
+@keyframes sq-drop{from{transform:translateY(-20px) scale(.7);opacity:0}}
+@keyframes sq-up{from{transform:translateY(16px);opacity:0}}
+@keyframes sq-left{from{transform:translateX(-50px) scale(.95);opacity:0}}
+@keyframes sq-right{from{transform:translateX(50px) scale(.95);opacity:0}}
+@keyframes sq-pop{from{transform:scale(.4) rotate(-8deg);opacity:0}}
+.full.out{animation:full-out .3s ease-in forwards}
+@keyframes full-out{to{opacity:0;transform:scale(.98)}}
+.icard svg{width:min(170px,20vh);height:min(170px,20vh)}
+.icard{padding:10px 12px 8px;gap:3px}
+.ipg button{padding:6px 4px;font-size:13px;gap:3px}
+.ipg button svg{max-width:min(84px,10.5vh)}
+.icard small{font-size:12px;font-weight:700;color:var(--mut)}
+.icard b{font-size:17px;line-height:1.3}
+.icard p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.5}
+.ix{font-size:30px;font-weight:700;color:var(--mut)}
+.iq span{display:block;font-size:12.5px;font-weight:400;color:var(--mut);margin-top:2px}
+.iq{font-size:clamp(16px,2vw,19px);font-weight:700;padding:8px 16px;border-radius:14px;background:var(--penSoft);border:1.5px solid var(--pen)}
+.ifoot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ifoot .tb{min-width:240px;height:48px;font-size:15px}
+.mbadge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--mut);margin-left:10px;vertical-align:2px}
+@media (max-width:640px){.mcards{grid-template-columns:1fr}.ipair{grid-template-columns:1fr}.ix{display:none}}
+@media (max-height:540px){.icard p{display:none}.iwrap{gap:10px}}
+</style>
+<div class="full" id="modeOv" role="dialog" aria-modal="true" aria-labelledby="modeH">
+  <div class="mwrap">
+    <h2 id="modeH"><b>r</b>相関関係シミュレータ</h2>
+    <p>2つのデータの間に相関があるかを、散布図と相関係数で確かめよう</p>
+    <div class="mcards">
+      <button class="mc" data-mode="lesson"><b>授業モード</b><span>先生が用意したお題(3つ)に<br>順番に取り組みます</span><em>授業中はこちら</em></button>
+      <button class="mc" data-mode="self"><b>自学モード</b><span>調べたい2つのデータを<br>自分で選んで確かめます</span><em>自分で探究</em></button>
+    </div>
+  </div>
+</div>
+<div class="full" id="introOv" role="dialog" aria-modal="true" aria-labelledby="introH">
+  <div class="iwrap">
+    <span class="itag" id="iTag"></span>
+    <h2 id="introH"></h2>
+    <div class="ipair" id="iPair"></div>
+    <div class="iq"><b id="iQ"></b><span>散布図はどんな形になりそう?いちばん近いと思うものを1つ選ぼう(確定すると変更できません)</span></div>
+    <div class="pg ipg" id="iPred"></div>
+    <div class="ifoot"><span class="note" id="iNote"></span><button class="tb go" id="iStart" disabled>この予想で学習をはじめる →</button></div>
+  </div>
+</div>
+
+<!-- 管理者(共有ボード) -->
+<style>
+.adminBtn{position:fixed;left:10px;bottom:10px;z-index:29;height:30px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-size:11.5px;opacity:.75}
+.adminBtn:hover{opacity:1}
+.adminBtn i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--non);margin-right:6px;vertical-align:0}
+.adminBtn.on i{background:#43a047}.adminBtn.ng i{background:var(--pos)}
+.pw{font-size:22px!important;height:52px!important;text-align:center;letter-spacing:.1em}
+.board{position:fixed;inset:0;z-index:30;background:#f7f6f1;color:#111;display:none;grid-template-rows:auto minmax(0,1fr);font-family:"BIZ UDPGothic",sans-serif}
+.board.open{display:grid;animation:fade .25s}
+.bh{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:2px solid #e2e2de;flex-wrap:wrap}
+.bh h2{margin:0;font-size:20px;white-space:nowrap}
+.btabs{display:flex;gap:6px;flex-wrap:wrap}
+.btabs button{height:46px;padding:0 16px;border-radius:12px;border:2px solid #d8d8d3;background:#fff;font-size:15px;font-weight:700;text-align:left;line-height:1.15;color:#111}
+.btabs button small{display:block;font-size:11.5px;font-weight:400;color:#666}
+.btabs button[aria-pressed=true]{background:#17181c;border-color:#17181c;color:#fff}
+.btabs button[aria-pressed=true] small{color:#ccc}
+.bstat{margin-left:auto;font-size:14px;color:#555;white-space:nowrap}
+.bstat b{font-size:22px;color:#111}
+.bh .ib{height:42px;font-size:14px;color:#111;background:#fff}
+.bh .danger{border-color:#d9482b;color:#d9482b}
+.bgrid{display:grid;gap:12px;padding:14px;min-height:0}
+.bc{position:relative;background:#fff;border:2px solid #e2e2de;border-radius:18px;padding:12px 16px 12px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px;min-height:0;cursor:zoom-in;animation:bcin .4s ease-out both;overflow:hidden}
+@keyframes bcin{from{transform:translateY(10px);opacity:0}}
+.bc.new{animation:bcnew 1.4s ease-out}
+@keyframes bcnew{0%{box-shadow:0 0 0 6px #ff7a1a}100%{box-shadow:0 0 0 0 transparent}}
+.bmeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:#555}
+.bno{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 6px;border-radius:9px;background:#17181c;color:#fff;font-weight:700;font-size:15px}
+.bc .chip{font-size:12px;padding:3px 9px}
+.btext{margin:0;font-weight:700;line-height:1.45;overflow:hidden;word-break:break-word;white-space:pre-wrap;color:#111}
+.bdel{margin-left:auto;flex:none;height:30px;padding:0 10px;border-radius:9px;border:1px solid #e2e2de;background:#fff;color:#999;font-size:12.5px;cursor:pointer}
+.bdel:hover{color:#d9482b;border-color:#d9482b}
+.bdel.arm{background:#d9482b;color:#fff;border-color:#d9482b}
+.bempty{display:grid;place-items:center;color:#777;font-size:22px;text-align:center;line-height:1.7}
+.bfocus{position:fixed;inset:0;z-index:31;background:#f7f6f1;display:none;grid-template-rows:auto minmax(0,1fr) auto;padding:20px 28px;gap:14px}
+.bfocus.open{display:grid;animation:fade .2s}
+.bfocus .bmeta{font-size:18px}
+.bfocus .bno{min-width:46px;height:46px;font-size:22px;border-radius:12px}
+.bfocus .chip{font-size:16px;padding:5px 14px}
+.bfocus .btext{font-size:clamp(28px,5.2vw,64px);line-height:1.5;overflow:auto;align-self:center}
+.bfnav{display:flex;justify-content:space-between;gap:10px}
+.bfnav .ib{height:52px;min-width:150px;font-size:17px;color:#111;background:#fff}
+</style>
+<button class="adminBtn" id="adminBtn" title="管理者"><i></i>管理者</button>
+<div class="ov" id="pwOv" role="dialog" aria-modal="true" aria-labelledby="pwH">
+  <div class="dlg" style="width:min(420px,100%)">
+    <div class="dh"><h3 id="pwH">管理者用の画面</h3><button class="ib" data-close>閉じる</button></div>
+    <div class="db"><p class="note" style="margin:0">コマンドを入力してください</p><input type="password" class="pw" id="pwIn" autocomplete="off"><p class="note" id="pwMsg" style="margin:0;color:var(--pos)"></p></div>
+    <div class="df"><span></span><button class="tb go" id="pwOk">ひらく</button></div>
+  </div>
+</div>
+<div class="board" id="board" role="dialog" aria-modal="true" aria-label="みんなの考察">
+  <div class="bh">
+    <h2>みんなの考察</h2>
+    <div class="btabs" id="bTabs"></div>
+    <span class="bstat" id="bStat"></span>
+    <button class="ib danger" id="bClear">このお題を全部削除</button>
+    <button class="ib" id="bClose">閉じる</button>
+  </div>
+  <div class="bgrid" id="bGrid"></div>
+</div>
+<div class="bfocus" id="bFocus">
+  <div class="bmeta" id="bfMeta"></div>
+  <p class="btext" id="bfText"></p>
+  <div class="bfnav"><button class="ib" id="bfPrev">← 前の人</button><button class="ib" id="bfClose">一覧にもどる</button><button class="ib" id="bfNext">次の人 →</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ===== 格納データ =====
+   1行目:項目名(「グループ|項目名」でグループ分け) / 1列目:ラベル / 2列目以降:数値
+   出典:独立行政法人統計センター「SSDSE(教育用標準データセット)」を加工して作成 */
+const BUILTIN=[
+ {name:"岩手県の市町村(33)",note:"SSDSE-A-2026 を加工。人口・世帯・しごとは2020年、出生・死亡・婚姻は2023年、転入出・学校は2024年、店舗・医師は2021〜2022年、財政は2022年度の値。「人口千人あたり」は2020年の総人口で計算。",csv:`市町村,人口|総人口(人),人口|人口密度(人/km²),人口|15歳未満の割合(%),人口|65歳以上の割合(%),人の動き|出生率(人口千人あたり),人の動き|死亡率(人口千人あたり),人の動き|婚姻率(人口千人あたり),人の動き|転入超過(人口千人あたり),世帯|1世帯あたりの人数(人),世帯|一人暮らし世帯の割合(%),しごと|農林漁業で働く人の割合(%),しごと|サービス業などで働く人の割合(%),しごと|完全失業率(%),まち|飲食店の数(店),まち|小売店の数(人口千人あたり),まち|飲食店の数(人口千人あたり),まち|医師の数(人口千人あたり),まち|小学校1校あたりの児童数(人),まち|収入に占める地方税の割合(%)
+盛岡市,289731,326.8,11.6,27.6,5.51,12.9,3.53,-2.46,2.15,40.4,3,81,3.8,1388,8.35,4.79,2.99,315.1,30.5
+宮古市,50369,40,9.9,37.8,4.27,19.5,2.14,-9.53,2.29,35.2,7.4,66.2,4.7,226,10.09,4.49,1.69,140.4,15.8
+大船渡市,34728,107.7,9.7,37.6,3.63,17.68,2.97,-9.42,2.41,32.9,7.3,63.2,3.6,142,11.89,4.09,2.25,117.9,16.7
+花巻市,93193,102.6,10.9,34.6,4.35,17.06,2.67,-1.46,2.6,27.9,10.7,60.3,3.3,405,8.22,4.35,1.11,257,20
+北上市,93045,212.6,12.3,27.1,5.36,13.06,3.69,1.33,2.36,36.8,5.7,56.2,3.5,441,7.42,4.74,2.21,320.3,37.4
+久慈市,33043,53,11.2,33.3,4.15,16.55,2.45,-10.77,2.28,34.7,9.4,61,4.3,164,10.8,4.96,1.82,101.8,17
+遠野市,25366,30.7,10.1,40.5,3.67,20.62,2.13,-7.06,2.57,29.5,16.6,51,3.5,82,10.8,3.23,1.02,85.5,14
+一関市,111932,89.1,10.3,36.9,4.03,18.91,2.45,-3.93,2.57,28.7,12,57,3.8,394,9.18,3.52,2.05,205.8,15.3
+陸前高田市,18262,78.7,9,40.3,3.34,19.93,2.35,-5.86,2.48,31.3,11.1,58.9,4.2,46,7.83,2.52,1.04,79,7.2
+釜石市,32078,72.8,9.2,39.8,3.71,19.67,2.4,-11.57,2.11,39.4,4.7,64.3,4.6,178,9.66,5.55,1.68,122,21.3
+二戸市,25513,60.7,10,37.3,3.88,18.54,2.47,-7.29,2.35,33,17.7,56.9,3.8,92,11.52,3.61,2.27,119.6,15.8
+八幡平市,24023,27.9,8.8,41.4,2.33,19.07,1.46,-7.08,2.55,27.7,22.5,52.6,4.1,64,8.58,2.66,1,84.8,15
+奥州市,112937,113.7,11.1,35.4,4.06,17.81,2.58,-5.3,2.6,28,12.8,56.6,3.4,508,8.72,4.5,1.81,271.2,21.7
+滝沢市,55579,304.6,13.7,25.5,5.78,10.09,3.22,-3.58,2.49,28.1,4.7,71.9,3.5,80,3.71,1.44,0.65,340.7,24.6
+雫石町,15731,25.8,10.1,38.6,2.8,17.48,2.16,-3.24,2.8,22.3,16.2,61.8,3.5,51,7.63,3.24,0.89,128.4,18.6
+葛巻町,5634,13,7.4,48.2,1.95,26.62,1.06,-5.5,2.3,32,27.2,47.7,3.7,20,13.84,3.55,1.24,36,5.6
+岩手町,12285,34.1,8.8,39.9,3.17,19.13,2.28,-7,2.52,28.9,26,47.3,4.4,30,9.69,2.44,0.81,135,16.7
+紫波町,32147,134.5,12.3,31.4,5.79,14,2.43,3.27,2.79,19.9,11.6,65.7,3.2,75,6.87,2.33,0.87,336.2,22.2
+矢巾町,28056,416.8,12.4,26.3,5.1,10.37,3.28,0.75,2.47,32.4,7.3,76.6,3.7,66,7.41,2.35,20.1,345.8,29.1
+西和賀町,5134,8.7,7,51,1.36,26.1,1.17,-11.69,2.48,29.7,19.8,58.2,3.3,29,12.08,5.65,1.56,63.5,6
+金ケ崎町,15535,86.4,11.8,30.7,5.34,13.39,2.9,2.32,2.55,32.7,13.6,47.2,2.3,38,6.05,2.45,0.64,142.8,29.3
+平泉町,7252,114.4,10.9,39.4,3.45,20.27,1.65,-3.03,2.93,20.6,13.5,57.7,3.8,40,10.62,5.52,0.28,161,15.7
+住田町,5045,15.1,7.5,45.3,2.78,25.97,2.58,-6.94,2.51,28.4,17.6,48.9,3.8,9,8.13,1.78,0.59,66.5,12.5
+大槌町,11004,54.9,10.3,38.2,3.27,19.36,2.36,-5,2.38,31.5,5.7,57.7,6.1,33,10,3,1,77,9.4
+山田町,14320,54.5,9.6,40.1,4.19,17.95,1.89,-11.87,2.49,28.6,12.4,57.8,5,48,7.96,3.35,0.56,278.5,9.4
+岩泉町,8726,8.8,8.5,44.3,2.29,25.9,1.72,-5.62,2.14,39.7,19.5,55.9,4.6,26,13.64,2.98,0.57,56.4,6.8
+田野畑村,3059,19.6,10.4,42.4,3.27,18.96,0.98,-3.6,2.4,32,23.4,49.4,3.6,9,6.54,2.94,0.33,115,5.7
+普代村,2487,35.7,8.8,42.9,3.62,24.13,0.8,-10.05,2.39,32,19,50.5,4.1,9,12.06,3.62,0.4,73,4.6
+軽米町,8421,34.3,9.1,41.8,2.38,20.66,1.78,-7.01,2.5,29,26.1,47.7,3,13,9.5,1.54,0.95,91.3,16.5
+野田村,3936,48.7,10.9,38.4,4.07,19.56,1.78,-3.81,2.56,27.4,14.3,56.7,4.6,6,10.67,1.52,0.25,192,8.2
+九戸村,5378,40.1,9.5,44.2,1.49,20.83,2.23,-11.9,2.73,24,30.8,45,4.4,7,9.3,1.3,0.19,39,9.4
+洋野町,15091,49.8,9,41.6,2.45,21.54,1.59,-2.92,2.54,26.6,19.3,51.1,5.6,26,8.42,1.72,0.33,76,12.8
+一戸町,11494,38.3,8.6,42.5,2.44,23.14,0.78,-11.57,2.39,31.7,20.1,54.6,4,24,10.7,2.09,1.83,60.2,17.3`},
+ {name:"47都道府県",note:"SSDSE-B-2026(2023年度)・SSDSE-E-2026・SSDSE-D-2023(社会生活基本調査2021年、10歳以上)を加工。消費支出などは県庁所在市の二人以上の世帯の月平均。起床・就寝時刻は小数の時刻(例:6.5=6時30分)。",csv:`都道府県,人口|人口密度(人/km²),人口|65歳以上の割合(%),人口|合計特殊出生率,気候|年平均気温(℃),気候|年間降水量(mm),気候|降水日数(日),お金・しごと|1人あたり県民所得(千円),お金・しごと|有効求人倍率(倍),お金・しごと|住宅地の地価(円/m²),お金・しごと|1か月の消費支出(円),お金・しごと|1か月の食料費(円),お金・しごと|1か月の教養娯楽費(円),学校|大学などへの進学率(%),学校|人口10万人あたりの大学数,住まい・環境|1住宅あたりの広さ(m²),住まい・環境|空き家の割合(%),住まい・環境|1人1日あたりのごみ(g),住まい・環境|ごみのリサイクル率(%),住まい・環境|人口10万人あたりの映画館数,生活時間|睡眠時間(分/日),生活時間|起床時刻(時),生活時間|就寝時刻(時),生活時間|通勤・通学時間(分/日),生活時間|テレビ・新聞などの時間(分/日),生活時間|趣味・娯楽の時間(分/日),余暇(した人の割合)|スポーツ(%),余暇(した人の割合)|スキー・スノーボード(%),余暇(した人の割合)|映画館での映画鑑賞(%),余暇(した人の割合)|スマホ・ゲーム機でのゲーム(%),余暇(した人の割合)|マンガを読む(%),余暇(した人の割合)|読書(%),余暇(した人の割合)|旅行・行楽(%),余暇(した人の割合)|ボランティア活動(%)
+北海道,64.3,33.3,1.06,11,966,125,2811,1.08,23600,296888,74341,25661,52.7,0.75,91.7,15.6,912,22.8,0.38,480,6.55,22.83,24,155,48,62.2,8.3,23.3,44.2,35.5,29.4,51,16.3
+青森県,120.8,35.7,1.23,12.6,1316,170,2858,1.19,16100,263371,77899,20630,54.2,0.86,120.6,16.7,967,12.6,0.6,488,6.28,22.48,23,149,42,52.1,4.4,21.1,34.4,29.3,22.7,36.6,14
+岩手県,75,35.4,1.16,12.5,1453,125,2685,1.27,26100,298536,81997,28499,49.9,0.52,118.5,17.3,875,16.4,0.7,480,6.35,22.58,25,138,40,59.1,4,19.2,36.9,31.3,25.3,45.3,24.4
+宮城県,308.7,29.6,1.07,15,1046,89,2865,1.43,48400,305541,83835,27380,55.6,0.67,96.8,12.4,923,15.3,0.49,484,6.52,22.82,30,121,53,64.4,3.9,29,42.5,38.9,33,52.2,20.7
+秋田県,77.1,39.5,1.1,13.7,2208,169,2689,1.4,13200,272086,78124,23175,49.4,0.78,132.3,15.8,957,13.6,0.45,486,6.35,22.52,22,144,44,57.1,5,21.9,33.7,29.9,24.6,44.8,20.9
+山形県,108.4,35.6,1.22,13.7,1176,129,2861,1.45,20000,322992,84105,26661,51,0.79,134.4,13.5,868,13.4,0.99,483,6.45,22.68,22,139,41,58.4,4.9,27.1,35.8,32.7,25.2,44.3,23.6
+福島県,126.4,33.7,1.21,15.2,990,90,2921,1.44,23700,307186,78984,28081,50.9,0.46,113.3,15.2,968,13.2,0.4,479,6.43,22.7,27,141,46,59.5,3.4,21.2,37.4,34.3,25.2,44.4,19.7
+茨城県,460.1,30.9,1.22,16.1,1508,89,3438,1.41,33700,307817,75270,28065,57.4,0.39,105.1,14.1,921,20,0.39,476,6.58,22.92,31,132,48,65.8,2.5,28.6,41.2,34.7,29.3,45,17.1
+栃木県,294.2,30.5,1.19,16,1536,101,3307,1.19,33900,325226,87797,32045,56.9,0.48,106,16.9,865,15,0.42,475,6.43,22.82,28,130,43,62.6,3.7,25.9,40.5,33,25.8,47.3,16.5
+群馬県,297.1,31.1,1.25,16.9,1063,85,3187,1.33,31400,283599,76203,27095,57.4,0.79,107.9,16.7,933,13.8,0.42,475,6.45,22.88,27,135,44,67,4.5,27.9,40.1,34.8,27.5,50.8,19.2
+埼玉県,1930.6,27.5,1.14,17.2,1028,72,3049,1.05,119400,344092,93279,34358,65.8,0.37,86.6,9.3,790,24.3,0.38,471,6.6,23.1,36,125,50,69.3,3.6,32.8,44,38.8,34.4,51.5,15.6
+千葉県,1212.3,28.1,1.14,18.1,1268,83,3059,0.97,83200,306943,89043,31683,64.7,0.43,88,12.3,839,22.6,0.4,471,6.6,23.13,36,124,50,67.4,2.5,31.6,43.7,36.8,33.7,47.9,14.9
+東京都,6444.7,22.7,0.99,17.6,1396,90,5761,1.56,404400,341320,97776,40393,74.1,1.02,64,10.9,795,24.9,0.6,468,6.98,23.65,36,106,56,74.5,4.4,37.4,48.3,43.2,43.4,55.5,15.5
+神奈川県,3817.4,26,1.13,18,1377,87,3199,0.9,188400,306565,87320,36781,69.4,0.36,76.5,9.8,769,24.2,0.29,468,6.72,23.23,36,124,53,71.8,3.4,34.4,47.9,41.2,38.7,54.5,17
+新潟県,166.8,34.2,1.23,15.4,1866,154,2919,1.73,25800,301215,82712,25310,53.7,1.05,130.1,15.3,956,18.7,0.48,478,6.5,22.72,25,139,47,59,6.3,26.6,38.3,35.1,28.2,47.6,19.3
+富山県,234.7,33.2,1.35,16.1,2388,162,3291,1.59,30900,327503,86794,25900,58.4,0.5,140,14.7,989,21.4,0.5,475,6.4,22.73,27,141,42,59.7,6.2,30.9,36.6,32.7,26.3,41.1,19.5
+石川県,262.3,30.7,1.34,16.6,2333,159,2963,1.5,47900,306536,86611,31999,62.7,1.28,121.6,15.6,902,12.9,0.55,479,6.57,22.87,26,134,49,63.4,4.3,30.5,42.5,38.6,28.3,44.7,20.7
+福井県,176.3,31.8,1.46,16.2,2498,164,3263,1.86,29400,276690,75825,25844,61.2,0.81,136.7,15.6,867,12.7,0.54,481,6.47,22.85,26,124,40,61.5,3.3,31.3,39.9,35.1,27,44.3,21.7
+山梨県,177.1,32,1.32,16.4,946,75,3243,1.26,23300,297715,78204,25664,62.4,0.88,109.3,20.4,926,15.6,0.51,479,6.5,22.82,26,121,39,62.2,3.7,24.9,36.8,32.1,28.3,46.7,21.1
+長野県,146.5,32.9,1.34,13.6,830,94,2949,1.52,25100,313991,79401,31189,55.3,0.55,119.5,20.1,770,22,0.81,476,6.37,22.72,27,118,44,64,7.8,26,36.9,34.6,30.3,46.9,22
+岐阜県,180.4,31.4,1.31,17.4,1986,111,3092,1.62,31900,320779,76644,25924,61.1,0.68,120.2,16.1,828,17.1,0.31,474,6.5,22.9,29,131,49,64.1,3.3,27.3,41.8,33.9,25.1,48.6,21.7
+静岡県,453.5,31.2,1.25,18.2,2382,93,3314,1.35,64100,300652,85135,28942,58.1,0.4,103.3,16.7,807,17.9,0.48,469,6.4,22.85,27,141,47,66.3,1.4,27.5,42.8,36.5,29.3,41.3,18.9
+愛知県,1442,25.8,1.29,17.5,1504,99,3597,1.4,112300,300221,88312,30824,64,0.71,94.5,11.8,831,22,0.39,473,6.62,23.03,32,122,50,68.8,4.3,33.5,48.4,40.2,31,57.6,16.6
+三重県,296.3,30.9,1.29,17.4,1346,102,3111,1.34,28100,332663,81408,33346,55.4,0.41,110.4,16.3,892,19.5,0.58,477,6.58,23,29,129,46,64.3,2.1,27.9,41.1,34.6,26.8,47,19.3
+滋賀県,349,27.2,1.38,16.3,1442,127,3161,1.01,47200,305586,83265,30228,61.7,0.64,113,12.3,761,15.7,0.57,478,6.67,23.07,29,110,48,67.2,4.3,29.1,43.9,37.1,29.1,52.2,24.2
+京都府,546.4,29.8,1.11,17.4,1345,104,3026,1.15,111900,314636,85900,29737,74,1.35,85.2,13.1,749,14.6,0.52,476,6.73,23.18,31,125,44,67,3.4,30.3,43.2,37.2,33.4,54.2,16.6
+大阪府,4596,27.6,1.19,18,1344,95,3051,1.23,155200,271246,85042,25851,68.9,0.66,75.5,14.2,877,12.6,0.41,471,6.8,23.28,34,133,52,66.1,2.1,33.5,45.7,38.2,31.8,51.9,14.5
+兵庫県,635.3,30.2,1.29,18,1280,93,2997,1.01,110000,279880,85960,29444,68.5,0.66,92.3,13.8,849,15.2,0.45,470,6.63,23.1,33,128,46,66.4,2.7,27.6,41.9,34.8,30.8,51.6,17.7
+奈良県,348.1,32.9,1.21,16.6,1358,107,2549,1.07,52900,313833,85274,30883,65.2,0.78,109.7,14.6,841,15.7,0.47,473,6.65,23.12,33,128,50,64.8,1.4,28.3,42.4,32.9,31.3,50.4,18.5
+和歌山県,186.3,34.4,1.33,17.8,1268,93,3084,1.06,35400,259437,74738,22743,57.1,0.57,107,21.2,890,11.9,0.57,475,6.63,22.92,23,138,42,59.8,1.3,25,37.7,30.9,23.9,44.1,18.2
+鳥取県,151.4,33.7,1.44,16.6,2058,147,2507,1.43,19000,272599,73150,26546,51.4,0.56,120.4,15.7,963,28.2,0.38,480,6.48,22.85,24,146,41,61.2,4,23,34.2,30.8,27.1,38.4,24.1
+島根県,95.7,35.2,1.46,16.5,1970,134,2909,1.71,20400,294837,76446,24889,50.1,0.31,122.4,17,902,19.9,0.47,479,6.45,22.78,28,127,38,61.4,2.4,23.3,35.6,32.3,27.1,39.8,25.6
+岡山県,257.4,31.2,1.32,16.8,1032,85,2743,1.51,29800,300973,81556,29238,56.8,0.98,104.3,16.5,923,29,0.38,470,6.47,22.97,29,124,47,64.8,2.6,23.9,39.8,33.5,27.1,43,23.2
+広島県,320.1,30.4,1.33,17.5,1460,93,3179,1.61,59400,305373,83473,26681,65.7,0.74,93.2,15.8,834,20.6,0.55,479,6.58,22.95,29,136,45,65.3,2.1,29.9,41.1,34.9,28,47.1,18.6
+山口県,209.6,35.5,1.4,16.6,2068,104,2960,1.58,25900,286970,76261,27750,48.5,0.78,101.7,19.4,946,21.6,0.47,477,6.4,22.75,25,148,46,63.2,1.2,22.7,37.6,31.8,25.8,43.5,20.1
+徳島県,165.2,35.8,1.36,17.6,1761,93,3202,1.27,29000,301013,74957,29700,59.7,0.58,110.2,21.3,911,15.8,0.15,472,6.52,22.85,23,140,44,60.9,1,23.3,37.3,32.1,24.4,32.2,17.4
+香川県,488.6,32.8,1.4,17.6,1073,94,2851,1.47,32600,286800,77148,26394,58.4,0.44,109,18.6,825,18.8,0.55,477,6.45,22.78,26,144,44,61.8,0.6,25.5,39.6,33.6,27,39,18.1
+愛媛県,224.8,34.5,1.31,17.8,1400,103,2670,1.49,34600,223423,71088,18615,57.7,0.39,100.1,19.8,836,15.8,0.71,473,6.52,22.95,22,152,48,64,1.3,23.1,39.4,34.4,26.3,37.4,19.6
+高知県,92.4,36.6,1.3,17.9,2783,117,2653,1.15,30500,294877,80091,26740,57.7,0.91,96.1,20.3,917,19.6,0.3,484,6.62,22.7,25,131,50,59.4,1.1,24.2,37.2,32.5,24.4,39.2,18.9
+福岡県,1020.9,28.6,1.26,18.5,1768,113,2733,1.19,65800,309000,80319,30359,58.7,0.67,83.5,12.4,892,21.4,0.45,476,6.8,23.15,28,131,49,67,0.6,31.1,42.5,36.6,29.3,52.3,19.1
+佐賀県,322.9,32,1.46,18.1,2113,104,2744,1.33,21700,274861,74932,22570,48.4,0.25,113.2,14.5,856,20,0.38,478,6.58,22.9,28,128,41,62.8,0.7,25.7,36.8,31.7,23.9,47.5,24.8
+長崎県,303.1,34.7,1.49,18.3,2134,106,2571,1.3,25100,262243,76604,18374,49.7,0.64,98,17.3,930,15.8,0.32,472,6.53,22.92,26,137,43,57.8,0.2,20.9,34.9,29.7,24.1,36.1,21
+熊本県,229,32.6,1.47,18.1,1802,106,2746,1.44,30600,294537,79939,27571,50.4,0.53,98.7,14.9,844,19.8,0.59,476,6.52,22.82,27,135,40,66.6,0.5,29.6,38.2,33.1,25.8,50.5,22.1
+大分県,171.1,34.5,1.39,17.6,1566,96,2769,1.51,26300,304631,74200,26562,52.1,0.46,96.9,19.1,906,18.1,0.65,475,6.48,22.88,26,139,46,63.1,0.7,25.2,36,30.9,25,45,20.3
+宮崎県,133.6,34,1.49,18.4,3002,118,2409,1.54,24700,257997,73243,19658,48,0.68,94.4,16.3,933,16.6,0.48,479,6.4,22.68,23,132,41,65.8,0.7,20.8,35.9,29.5,23.9,42.8,20.1
+鹿児島県,166.8,34.2,1.48,19.5,2510,110,2605,1.34,27600,279132,74045,23766,48.1,0.39,88.5,20.5,877,15.6,0.33,485,6.5,22.78,23,134,39,63.5,0.2,24.2,35.2,31.7,26.4,43.3,22.3
+沖縄県,642.4,24.2,1.6,23.8,2292,124,2258,1.12,68100,251222,73453,18482,46.7,0.55,74.9,9.4,861,14.9,0.75,481,6.53,22.97,30,126,38,65.8,0.2,22.5,36.5,33,23.9,31.1,17.4`}
+];
+/* 判定のしきい値(|r|) */
+const STRONG=0.7, WEAK=0.2;
+const CATS=["強い正の相関","弱い正の相関","相関がない","弱い負の相関","強い負の相関"];
+const STEPS=["組み合わせ","予想","プロット","楕円で囲む","相関係数","考察・記録"];
+
+
+/* ===== 授業モードのお題(3つ)=====
+   ds:データセット名の先頭 / x・y:項目名(グループ名は除く)/ q:導入画面の問いかけ / dx・dy:項目の説明 */
+const LESSON=[
+ {ds:"47都道府県",x:"年平均気温(℃)",y:"スキー・スノーボード(%)",q:"暖かい県ほど、スキーやスノーボードをする人の割合は…?",dx:"その県の1年間の平均気温",dy:"1年間にスキー・スノーボードをした人の割合(10歳以上)"},
+ {ds:"47都道府県",x:"就寝時刻(時)",y:"起床時刻(時)",q:"夜おそく寝る県ほど、朝起きる時刻は…?",dx:"平均の寝る時刻(例:23.0 = 23時)",dy:"平均の起きる時刻(例:6.5 = 6時30分)"},
+ {ds:"岩手県の市町村",x:"人口密度(人/km²)",y:"1世帯あたりの人数(人)",q:"人がたくさん集まって住んでいるまちほど、1つの世帯の人数は…?",dx:"1km²あたりに住んでいる人の数",dy:"1つの世帯(いっしょに住む家族など)の平均の人数"}
+];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const open=id=>$(id).classList.add("open"), close=id=>$(id).classList.remove("open");
+const wait=ms=>new Promise(r=>setTimeout(r,RM?Math.min(ms,500):ms));
+
+function parseCSV(t){
+  t=t.replace(/^﻿/,"").replace(/\r/g,"").trim();
+  const lines=t.split("\n").filter(l=>l.trim()!=="");
+  const sep=lines[0].includes("\t")?"\t":",";
+  const split=l=>{const out=[];let cur="",q=false;for(const ch of l){if(ch=='"'){q=!q}else if(ch==sep&&!q){out.push(cur.trim());cur=""}else cur+=ch}out.push(cur.trim());return out};
+  const rows=lines.map(split);
+  const head0=rows.shift();
+  const grp=head0.map(h=>h.includes("|")?h.split("|")[0]:"項目");
+  const head=head0.map(h=>h.includes("|")?h.split("|").slice(1).join("|"):h);
+  const cols=[];
+  for(let c=1;c<head.length;c++){if(rows.every(r=>r[c]!==undefined&&r[c]!==""&&isFinite(+r[c])))cols.push(c)}
+  return {head,rows,cols,grp};
+}
+function catOfR(r){return r>=STRONG?0:r>=WEAK?1:r>-WEAK?2:r>-STRONG?3:4}
+const chip=(c,empty)=>c==null?`<span class="chip empty">${empty||"まだ"}</span>`:`<span class="chip c${c}">${CATS[c]}</span>`;
+
+let custom=store.get("corrlab.custom",[]);
+let DS=[];
+function buildDS(){DS=[...BUILTIN.map(b=>({...b,builtin:true})),...custom].map(d=>({...d,...parseCSV(d.csv)})).filter(d=>d.cols.length>=2)}
+buildDS();
+
+const S={step:1,d:0,x:0,y:1,pl:new Set(),order:[],last:-1,mean:false,quad:false,showR:false,rAnim:1,judgeOn:true,stroke:[],judge:null,reveal:null,pred:null,tmpPred:null,saved:false,busy:false,manual:0,target:-1,guess:null,rPred:0,rPredSet:false,lab:false};
+const MANUAL=3; /* 自分で打つ点の数 */
+const drafts={};
+const key=()=>`${S.d}|${S.x}|${S.y}`;
+const ds=()=>DS[S.d];
+const xc=()=>ds().cols[S.x], yc=()=>ds().cols[S.y];
+const xn=()=>ds().head[xc()], yn=()=>ds().head[yc()];
+const val=(i,c)=>+ds().rows[i][c];
+const allIn=()=>S.pl.size===ds().rows.length;
+
+/* ---------- イラスト(図形で描く) ---------- */
+const IC=(()=>{
+  const S=(b,bg)=>`<svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="76" style="fill:${bg}"/>${b}</svg>`;
+  const ppl=(x,y,s,c)=>`<circle cx="${x}" cy="${y-22*s}" r="${9*s}" fill="${c}"/><path d="M${x-14*s} ${y+14*s}q0-24 ${14*s}-24q${14*s} 0 ${14*s} 24z" fill="${c}"/>`;
+  return {
+  temp:S(`<g fill="#ffb300"><circle cx="112" cy="50" r="18"/>${[0,45,90,135,180,225,270,315].map(a=>`<rect x="110" y="18" width="4" height="10" rx="2" transform="rotate(${a} 112 50)"/>`).join("")}</g>
+    <rect x="58" y="30" width="26" height="80" rx="13" fill="#fff" stroke="#c9ccd3" stroke-width="3"/><rect x="66" y="58" width="10" height="52" rx="5" fill="#e5533d"/><circle cx="71" cy="116" r="19" fill="#e5533d"/>
+    ${[44,56,68,80].map(y=>`<rect x="88" y="${y}" width="10" height="3" rx="1.5" fill="#9aa0a8"/>`).join("")}`,"#fff3e0"),
+  ski:S(`<path d="M10 120 L62 52 L92 92 L112 66 L150 120Z" fill="#7aa7d9"/><path d="M62 52 L48 70 L56 68 L62 74 L70 66 L76 70Z M112 66 L102 79 L110 78 L116 84 L122 78Z" fill="#fff"/>
+    <rect x="22" y="120" width="116" height="16" fill="#eaf2fb"/><g stroke="#2b3a55" stroke-width="5" stroke-linecap="round"><line x1="44" y1="128" x2="104" y2="104"/><line x1="56" y1="134" x2="116" y2="110"/></g>
+    <g fill="#fff">${[[30,40],[128,36],[140,80],[20,82]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4"/>`).join("")}</g>`,"#dcebfa"),
+  moon:S(`<circle cx="80" cy="80" r="66" fill="#26325a"/><circle cx="72" cy="70" r="28" fill="#ffd257"/><circle cx="86" cy="60" r="26" fill="#26325a"/>
+    <g fill="#fff">${[[40,46],[118,44],[124,98],[48,112],[100,120]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.6"/>`).join("")}</g>
+    <text x="104" y="86" font-size="22" font-weight="700" fill="#9fb4ff" font-family="sans-serif">z</text><text x="118" y="70" font-size="16" font-weight="700" fill="#9fb4ff" font-family="sans-serif">z</text>`,"#e7ebf7"),
+  sun:S(`<circle cx="80" cy="104" r="34" fill="#ffb300"/>${[-60,-30,0,30,60].map(a=>`<rect x="77" y="44" width="6" height="14" rx="3" fill="#ffb300" transform="rotate(${a} 80 104)"/>`).join("")}
+    <path d="M7.9 104 A76 76 0 0 0 152.1 104Z" fill="#9ccc65"/><rect x="8" y="102" width="144" height="4" rx="2" fill="#7cb342"/>
+    <circle cx="118" cy="60" r="18" fill="#fff" stroke="#e5533d" stroke-width="5"/><line x1="118" y1="60" x2="118" y2="49" stroke="#2b3a55" stroke-width="3" stroke-linecap="round"/><line x1="118" y1="60" x2="126" y2="62" stroke="#2b3a55" stroke-width="3" stroke-linecap="round"/>`,"#fff4d6"),
+  city:S(`${[[22,70,26,66],[50,46,28,90],[80,62,26,74],[108,38,30,98]].map(([x,y,w,h],k)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${["#6c7a96","#4a5878","#7f8dab","#3e4a66"][k]}"/>`+Array.from({length:Math.floor(h/16)},(_,r)=>`<rect x="${x+6}" y="${y+8+r*16}" width="6" height="7" fill="#ffe08a"/><rect x="${x+w-12}" y="${y+8+r*16}" width="6" height="7" fill="#ffe08a"/>`).join("")).join("")}
+    <rect x="14" y="136" width="132" height="6" rx="3" fill="#2b3a55"/>`,"#e3e8f2"),
+  family:S(`<path d="M80 26 L138 72 L126 72 L126 132 L34 132 L34 72 L22 72Z" fill="#e5533d"/><rect x="42" y="72" width="76" height="60" fill="#fff4ec"/>
+    ${ppl(60,118,0.85,"#2563d6")}${ppl(80,120,1,"#ff7a1a")}${ppl(100,120,0.7,"#43a047")}`,"#fde7df"),
+  people:S(`${ppl(50,112,1,"#7f8dab")}${ppl(110,112,1,"#7f8dab")}${ppl(80,122,1.25,"#ff7a1a")}`,"#eef0f5"),
+  elder:S(`${ppl(70,118,1.2,"#8d6e63")}<path d="M60 74 q10-10 20 0" stroke="#fff" stroke-width="4" fill="none"/><line x1="98" y1="88" x2="106" y2="138" stroke="#5d4037" stroke-width="6" stroke-linecap="round"/><path d="M98 88 q-2-10 8-10" stroke="#5d4037" stroke-width="6" fill="none" stroke-linecap="round"/>`,"#f3ebe6"),
+  baby:S(`<path d="M40 70 a44 44 0 0 1 80 0z" fill="#f48fb1"/><rect x="40" y="70" width="80" height="34" rx="10" fill="#f8bbd0"/><circle cx="56" cy="122" r="12" fill="#2b3a55"/><circle cx="104" cy="122" r="12" fill="#2b3a55"/><circle cx="56" cy="122" r="4" fill="#fff"/><circle cx="104" cy="122" r="4" fill="#fff"/><line x1="120" y1="72" x2="138" y2="54" stroke="#2b3a55" stroke-width="5" stroke-linecap="round"/>`,"#fde4ee"),
+  shop:S(`<rect x="30" y="66" width="100" height="70" fill="#fff"/>${[0,1,2,3,4].map(k=>`<path d="M${30+k*20} 50 h20 v16 a10 10 0 0 1 -20 0z" fill="${k%2?"#fff":"#e5533d"}" stroke="#e5533d" stroke-width="2"/>`).join("")}<rect x="40" y="86" width="34" height="50" fill="#7aa7d9"/><rect x="84" y="86" width="36" height="26" fill="#ffe08a"/><rect x="26" y="134" width="108" height="6" fill="#2b3a55"/>`,"#fdecea"),
+  film:S(`<rect x="30" y="58" width="100" height="70" rx="8" fill="#2b3a55"/><path d="M30 40 L126 30 L130 50 L34 60Z" fill="#2b3a55"/>${[0,1,2,3].map(k=>`<path d="M${44+k*22} 38 L${56+k*22} 37 L${50+k*22} 57 L${38+k*22} 58Z" fill="#fff"/>`).join("")}<path d="M70 78 L100 93 L70 108Z" fill="#ffd257"/>`,"#e9e6f5"),
+  game:S(`<rect x="22" y="62" width="116" height="52" rx="26" fill="#4a5878"/><rect x="44" y="80" width="8" height="24" rx="2" fill="#fff"/><rect x="36" y="88" width="24" height="8" rx="2" fill="#fff"/><circle cx="108" cy="82" r="7" fill="#e5533d"/><circle cx="122" cy="96" r="7" fill="#ffd257"/><circle cx="94" cy="96" r="7" fill="#43a047"/>`,"#e6e9f2"),
+  book:S(`<path d="M80 50 q-26-14 -54-8 v76 q28-6 54 8z" fill="#7aa7d9"/><path d="M80 50 q26-14 54-8 v76 q-28-6 -54 8z" fill="#5c8fcc"/>${[0,1,2,3].map(k=>`<line x1="38" y1="${62+k*12}" x2="70" y2="${66+k*12}" stroke="#fff" stroke-width="3"/><line x1="90" y1="${66+k*12}" x2="122" y2="${62+k*12}" stroke="#fff" stroke-width="3"/>`).join("")}`,"#e3eefa"),
+  school:S(`<path d="M80 30 L134 62 L26 62Z" fill="#e5533d"/><rect x="34" y="62" width="92" height="72" fill="#fff4ec"/><circle cx="80" cy="50" r="9" fill="#fff"/><line x1="80" y1="50" x2="80" y2="44" stroke="#2b3a55" stroke-width="2.5"/><line x1="80" y1="50" x2="85" y2="51" stroke="#2b3a55" stroke-width="2.5"/>${[44,72,100].map(x=>`<rect x="${x}" y="74" width="16" height="14" fill="#7aa7d9"/>`).join("")}<rect x="70" y="104" width="20" height="30" fill="#8d6e63"/><rect x="26" y="132" width="108" height="6" fill="#2b3a55"/>`,"#fdeee6"),
+  hospital:S(`<rect x="34" y="44" width="92" height="90" rx="4" fill="#fff"/><rect x="66" y="56" width="28" height="28" rx="4" fill="#e5533d"/><rect x="76" y="60" width="8" height="20" fill="#fff"/><rect x="70" y="66" width="20" height="8" fill="#fff"/>${[44,104].map(x=>`<rect x="${x}" y="96" width="12" height="12" fill="#7aa7d9"/>`).join("")}<rect x="68" y="104" width="24" height="30" fill="#7aa7d9"/><rect x="26" y="132" width="108" height="6" fill="#2b3a55"/>`,"#fdecea"),
+  trash:S(`<rect x="46" y="56" width="68" height="78" rx="6" fill="#43a047"/><rect x="40" y="44" width="80" height="12" rx="4" fill="#2e7d32"/><rect x="68" y="34" width="24" height="10" rx="3" fill="#2e7d32"/><path d="M80 74 l12 20 h-24z M66 106 h28" stroke="#fff" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`,"#e5f3e5"),
+  rain:S(`<circle cx="64" cy="66" r="24" fill="#90a4ae"/><circle cx="94" cy="60" r="28" fill="#90a4ae"/><rect x="40" y="66" width="82" height="24" rx="12" fill="#90a4ae"/>${[[52,104],[76,116],[100,104],[64,130],[90,134]].map(([x,y])=>`<path d="M${x} ${y} q-6 9 0 12 q6-3 0-12z" fill="#2563d6"/>`).join("")}`,"#e3ecf3"),
+  coin:S(`${[0,1,2].map(k=>`<ellipse cx="70" cy="${120-k*14}" rx="34" ry="11" fill="#e6a700"/><ellipse cx="70" cy="${116-k*14}" rx="34" ry="11" fill="#ffc83d"/>`).join("")}<circle cx="106" cy="58" r="26" fill="#ffc83d" stroke="#e6a700" stroke-width="5"/><text x="106" y="68" text-anchor="middle" font-size="28" font-weight="700" fill="#a06b00" font-family="sans-serif">¥</text>`,"#fff6dc"),
+  train:S(`<rect x="38" y="36" width="84" height="80" rx="16" fill="#2563d6"/><rect x="48" y="48" width="64" height="30" rx="5" fill="#dcebfa"/><circle cx="56" cy="98" r="7" fill="#ffd257"/><circle cx="104" cy="98" r="7" fill="#ffd257"/><path d="M50 116 l-10 18 M110 116 l10 18" stroke="#2b3a55" stroke-width="6" stroke-linecap="round"/>`,"#dfe9f9"),
+  sport:S(`<circle cx="80" cy="80" r="40" fill="#fff" stroke="#2b3a55" stroke-width="4"/><path d="M80 58 l20 14 -8 24 h-24 l-8-24z" fill="#2b3a55"/><path d="M80 40 v18 M120 72 l-20 0 M108 116 l-16-20 M52 116 l16-20 M40 72 h20" stroke="#2b3a55" stroke-width="3"/>`,"#e7f3e8"),
+  heart:S(`<path d="M80 128 C20 90 34 40 64 44 C74 46 80 54 80 60 C80 54 86 46 96 44 C126 40 140 90 80 128Z" fill="#e5533d"/>`,"#fdecea"),
+  house:S(`<path d="M80 32 L136 78 L124 78 L124 132 L36 132 L36 78 L24 78Z" fill="#8d6e63"/><rect x="46" y="80" width="68" height="52" fill="#fff4ec"/><rect x="70" y="100" width="20" height="32" fill="#8d6e63"/><rect x="52" y="88" width="14" height="14" fill="#7aa7d9"/><rect x="94" y="88" width="14" height="14" fill="#7aa7d9"/>`,"#f3ebe6"),
+  chart:S(`${[[38,96,16,34],[62,76,16,54],[86,58,16,72],[110,40,16,90]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#ff7a1a"/>`).join("")}<rect x="30" y="130" width="104" height="4" fill="#2b3a55"/>`,"#fff1e6"),
+  lesson:S(`<rect x="22" y="38" width="116" height="78" rx="6" fill="#2e5d4b"/><rect x="18" y="114" width="124" height="8" rx="3" fill="#8d6e63"/><text x="40" y="88" font-size="26" font-weight="700" fill="#fff" font-family="sans-serif">1</text><text x="72" y="88" font-size="26" font-weight="700" fill="#ffd257" font-family="sans-serif">2</text><text x="104" y="88" font-size="26" font-weight="700" fill="#9fd3ff" font-family="sans-serif">3</text>`,"#e5f0ea"),
+  self:S(`${[[44,104],[56,92],[64,96],[74,80],[84,74],[96,66]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="#2b3a55"/>`).join("")}<circle cx="96" cy="66" r="30" fill="none" stroke="#ff7a1a" stroke-width="8"/><line x1="118" y1="88" x2="138" y2="110" stroke="#ff7a1a" stroke-width="12" stroke-linecap="round"/>`,"#fff1e6")
+  };
+})();
+/* 項目名の言葉からイラストを選ぶ */
+const ICON_RULES=[["気温","temp"],["スキー","ski"],["就寝","moon"],["睡眠","moon"],["起床","sun"],["人口密度","city"],["世帯","family"],["一人暮らし","family"],["65歳","elder"],["出生","baby"],["15歳未満","baby"],["児童","school"],["学校","school"],["大学","school"],["進学","school"],["医師","hospital"],["ごみ","trash"],["リサイクル","trash"],["降水","rain"],["読書","book"],["マンガ","book"],["映画","film"],["ゲーム","game"],["スポーツ","sport"],["通勤","train"],["店","shop"],["所得","coin"],["円","coin"],["地価","coin"],["税","coin"],["住宅","house"],["空き家","house"],["婚姻","heart"],["死亡","elder"],["人口","people"]];
+const iconFor=name=>{for(const [k,v] of ICON_RULES)if(name.includes(k))return IC[v];return IC.chart};
+
+/* ---------- モード(授業/自学) ---------- */
+function applyLesson(){
+  const L=LESSON[S.li],di=Math.max(0,DS.findIndex(d=>d.name.startsWith(L.ds))),d=DS[di];
+  const ci=n=>d.cols.findIndex(c=>d.head[c]===n);
+  S.d=di;S.x=Math.max(0,ci(L.x));S.y=ci(L.y)>=0?ci(L.y):(S.x+1)%d.cols.length;
+}
+function badge(){const b=$("#mBadge");b.hidden=!S.mode;b.textContent=S.mode==="lesson"?`授業モード お題${S.li+1} / ${LESSON.length}`:"自学モード"}
+function openMode(){close("#introOv");document.querySelectorAll(".ov.open").forEach(o=>o.classList.remove("open"));const m=$("#modeOv");m.classList.remove("seq","out");void m.offsetWidth;m.classList.add("seq");open("#modeOv")}
+async function startMode(m){S.mode=m;S.li=0;const mo=$("#modeOv");mo.classList.add("out");await wait(280);mo.classList.remove("out");close("#modeOv");badge();go(1)}
+document.querySelectorAll(".mc").forEach(b=>{b.insertAdjacentHTML("afterbegin",IC[b.dataset.mode]);b.onclick=()=>startMode(b.dataset.mode)});
+function openIntro(){
+  const L=LESSON[S.li],card=(ax,name,desc)=>`<div class="icard">${iconFor(name)}<small>${ax}</small><b>${esc(name)}</b><p>${esc(desc||"")}</p></div>`;
+  $("#iTag").textContent=`お題 ${S.li+1} / ${LESSON.length}`;
+  $("#introH").innerHTML=`${esc(xn())}<i>と</i>${esc(yn())}`;
+  $("#iPair").innerHTML=card("横軸 x",xn(),L.dx)+`<span class="ix">×</span>`+card("縦軸 y",yn(),L.dy);
+  $("#iQ").textContent=L.q||`「${xn()}」と「${yn()}」の間には、どんな関係があるだろう?`;
+  $("#iNote").textContent="データ:"+ds().name;
+  if(S.step<3){S.tmpPred=S.pred}renderIPred();$("#iPred").querySelectorAll("button").forEach(b=>b.disabled=S.step>=3);$("#iStart").textContent=S.step>=3?"閉じる":"この予想で学習をはじめる →";if(S.step>=3)$("#iStart").disabled=false;
+  const ov=$("#introOv");ov.classList.remove("seq");void ov.offsetWidth;ov.classList.add("seq");
+  open("#introOv");
+}
+$("#iPred").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.tmpPred=+b.dataset.p;renderIPred()};
+function renderIPred(){$("#iPred").innerHTML=predBtns(S.tmpPred);$("#iStart").disabled=S.tmpPred==null}
+$("#topic").onclick=()=>{if(S.mode==="lesson"&&!S.busy)openIntro()};
+$("#iStart").onclick=async()=>{const ov=$("#introOv"),shut=async()=>{ov.classList.add("out");await wait(280);ov.classList.remove("out");close("#introOv")};if(S.step>=3){shut();return}if(S.tmpPred==null)return;S.pred=S.tmpPred;await shut();loadDraft();go(3);pulse("#r2")};
+
+/* ---------- 注目させる(ほかを薄く) ---------- */
+const Z={guide:"#guide",table:"#tpane",res:"#rpane",plot:"#ppane"};
+function focus(lit=[],dim=[]){
+  for(const [k,q] of Object.entries(Z)){const el=$(q);el.classList.toggle("lit",lit.includes(k));el.classList.toggle("dim",dim.includes(k))}
+}
+function stepFocus(){
+  const s=S.step;
+  if(s===3)S.manual<MANUAL&&S.target>=0?focus(["plot"],["res"]):focus(["table"],["res"]);
+  else if(s===4)focus(["plot"],["table","res"]);
+  else if(s===5)focus(["res"],["table"]);
+  else if(s===6&&!S.saved)focus(["res"],["guide","plot"]);
+  else focus();
+}
+function pulse(q){const el=$(q);el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop")}
+
+/* ---------- ステップ管理 ---------- */
+function go(n){
+  clearInterval(allTimer);
+  S.step=n;
+  if(n===1){S.pl=new Set();S.order=[];S.last=-1;S.showR=false;S.stroke=[];S.judge=null;S.reveal=null;S.pred=null;S.saved=false;S.manual=0;S.target=-1;S.guess=null;S.rPred=0;S.rPredSet=false;if(S.mode==="lesson"){applyLesson();badge();setTimeout(openIntro,0)}else if(S.mode)openPair()}
+  if(n===2){S.tmpPred=null;openPred()}
+  if(n===3){S.last=-1;$("#tw").scrollTop=0}
+  if(n===6)openK();
+  renderAll();
+  const g=$("#guide");g.classList.remove("flash");void g.offsetWidth;g.classList.add("flash");
+}
+function renderAll(){renderTable();ui();draw();panel();stepFocus()}
+
+function ui(){
+  const s=S.step,n=ds().rows.length,B=S.busy?"disabled":"";
+  const G={
+    1:S.mode==="lesson"?["お題を確認しよう",`お題${S.li+1}:${xn()} と ${yn()}`,`<button class="tb go" data-a="intro">お題を見る</button>`]
+      :["調べる2つのデータを選ぼう","相関がありそうな組み合わせを選びます",`<button class="tb go" data-a="pair">組み合わせを選ぶ</button>`],
+    2:["2つの関係を予想しよう",`「${xn()}」と「${yn()}」の関係は?`,`<button class="tb go" data-a="pred">予想する</button>`],
+    3:S.manual<MANUAL?
+      (S.target<0?[`自分で点を打とう(${S.manual+1} / ${MANUAL}点目)`,"まず表の行を1つタップして、打つデータを選ぼう",""]
+       :[`「${ds().rows[S.target][0]}」の点を打とう`,`横 ${ds().rows[S.target][xc()]}・縦 ${ds().rows[S.target][yc()]} の位置を、散布図の上でタップ`,`<button class="tb" data-a="cancelT" ${B}>選び直す</button>`])
+      :[`表の行をタップして点を打とう(${S.pl.size} / ${n})`,"ここからはタップで自動で打たれます",
+       `<button class="tb" data-a="undo" ${S.pl.size?"":"disabled"}>↶ 戻す</button><button class="tb" data-a="all" ${allIn()?"disabled":""}>● 全部プロット</button><button class="tb go" data-a="next" ${allIn()?"":"disabled"}>次へ →</button>`],
+    4:["点のまとまりを楕円で囲もう","散布図の上を指でなぞります。何度でもかき直せます",
+       `<button class="tb" data-a="erase" ${S.stroke.length&&!S.busy?"":"disabled"}>消す</button><button class="tb go" data-a="confirm" ${S.judge&&!S.busy?"":"disabled"}>判定を確定 →</button>`],
+    5:S.showR?["相関係数が出ました","予想した r や楕円の判定とくらべよう",`<button class="tb go" data-a="next" ${B}>次へ:考察を書く →</button>`]
+      :["r の値を予想しよう","下のゲージのつまみを動かして、r がいくつになるか予想します",`<button class="tb go" data-a="calc" ${B} ${S.rPredSet?"":"disabled"}>この予想で r を計算 →</button>`],
+    6:!S.saved?["考察を書いて記録しよう","左下の欄に、理由と予想とのずれを書こう",""]
+      :S.mode!=="lesson"?["記録できました","ほかの組み合わせも調べてみよう",`<button class="tb pri" data-a="again">次の組み合わせへ ↻</button>`]
+      :S.li<LESSON.length-1?["記録できました",`次はお題${S.li+2}です`,`<button class="tb go" data-a="nextTopic">次のお題へ →</button>`]
+      :["すべてのお題が終わりました","記録を見直したり、自学モードで自由に調べたりしよう",`<button class="tb" data-a="logs">記録を見る</button><button class="tb pri" data-a="toSelf">自学モードへ</button>`]
+  }[s];
+  $("#gnum").textContent=s;$("#gtitle").textContent=G[0];$("#gsub").textContent=G[1];$("#gbtn").innerHTML=G[2];
+  $("#steps").innerHTML=STEPS.map((t0,i)=>{const t=i===0&&S.mode==="lesson"?"お題":t0;const k=i+1,c=k<s||(k===6&&S.saved)?"done":k===s?"now":"";
+    return (i?`<span class="bar ${k<=s?"done":""}"></span>`:"")+`<span class="st ${c}"><i>${c==="done"?"✓":k}</i><span>${t}</span></span>`}).join("");
+  $("#tpane").classList.toggle("act",s===3);
+  document.body.classList.toggle("k6",s===6);document.body.classList.toggle("late",s>=4&&!S.lab);
+  $("#kin").hidden=s!==6;
+  $("#meanBtn").disabled=$("#quadBtn").disabled=s<3;$("#judgeBtn").disabled=s<4;
+  $("#fig").classList.toggle("draw",s===4&&!S.busy);
+  $("#pairName").textContent="";
+  const tp=$("#topic"),showT=S.mode==="lesson"||s>1;tp.hidden=!showT;
+  if(showT){const k=`${S.mode}|${S.li}|${S.d}|${S.x}|${S.y}`;if(tp.dataset.k!==k){tp.dataset.k=k;
+    tp.innerHTML=`<span class="tx">${S.mode==="lesson"?`<em>お題 ${S.li+1} / ${LESSON.length}</em><span>タップでお題を見る</span>`:`<em>自学</em><span>${esc(ds().name)}</span>`}</span>
+    <span class="tm">${iconFor(xn())}<span><small>横軸 x</small><b>${esc(xn())}</b></span></span><span class="tm">${iconFor(yn())}<span><small>縦軸 y</small><b>${esc(yn())}</b></span></span>`;
+    tp.style.animation="none";void tp.offsetWidth;tp.style.animation=""}}
+}
+$("#gbtn").onclick=e=>{
+  const b=e.target.closest("button");if(!b||b.disabled)return;const a=b.dataset.a;
+  if(a==="next")go(S.step+1);
+  else if(a==="pair")openPair();
+  else if(a==="pred")openPred();
+  else if(a==="undo"){const i=S.order.pop();S.pl.delete(i);S.last=S.order.length?S.order[S.order.length-1]:-1;afterPlot()}
+  else if(a==="all")plotAll();
+  else if(a==="erase"){S.stroke=[];S.judge=null;ui();draw();panel()}
+  else if(a==="confirm")confirmEllipse();
+  else if(a==="calc")calcR();
+  else if(a==="cancelT"){S.target=-1;S.last=-1;marks();ui();draw();stepFocus()}
+  else if(a==="again"){go(1)}
+  else if(a==="intro")openIntro();
+  else if(a==="nextTopic"){S.li++;go(1)}
+  else if(a==="logs"){renderLog();open("#logOv")}
+  else if(a==="toSelf"){S.mode="self";badge();go(1)}
+};
+let rArm=0;
+$("#restartBtn").onclick=e=>{
+  if(S.busy)return;
+  if(S.step>1&&Date.now()-rArm>2500){rArm=Date.now();e.currentTarget.textContent="もう一度押すとリセット";setTimeout(()=>{$("#restartBtn").textContent="最初から"},2500);return}
+  $("#restartBtn").textContent="最初から";saveDraft();S.mode=null;badge();S.step=1;renderAll();openMode();
+};
+
+/* ---------- ④ 楕円の判定を確定(演出) ---------- */
+const REV=[["右上がりに細長い ↗","正の相関(強い)"],["右上がり ↗","正の相関(弱い)"],["向きがない(まるい)","相関がない"],["右下がり ↘","負の相関(弱い)"],["右下がりに細長い ↘","負の相関(強い)"]];
+async function confirmEllipse(){
+  S.busy=true;ui();focus(["plot"],["guide","table","res"]);
+  S.reveal={t0:performance.now()};anim();
+  await wait(800);
+  const c=S.judge.cat,el=$("#reveal");
+  if(S.judgeOn){$("#rvS").textContent="楕円の向きは…";$("#rvB").textContent=REV[c][0];$("#rvT").textContent="→ "+REV[c][1]}
+  else{$("#rvS").textContent="楕円を確定しました";$("#rvB").textContent="④ 完了";$("#rvT").textContent="(判定は非表示)";}
+  el.className=`reveal show rc${S.judgeOn?c:2}`;
+  await wait(2000);
+  el.className=`reveal hide rc${S.judgeOn?c:2}`;
+  await wait(400);
+  el.className="reveal";
+  S.busy=false;go(5);
+  focus(["res"],["table"]);pulse("#r4");
+  await wait(1300);
+  if(S.step===5&&!S.showR)stepFocus();
+}
+
+/* ---------- ⑤ 相関係数(演出) ---------- */
+$("#rSlider").addEventListener("input",e=>{S.rPred=+e.target.value;const first=!S.rPredSet;S.rPredSet=true;panel();if(first)ui()});
+async function calcR(){
+  if(S.pl.size<3){toast("3点以上必要です");return}
+  if(!S.rPredSet){toast("先にゲージで r を予想しよう");return}
+  S.busy=true;S.showR=true;S.rAnim=0;ui();focus(["res","plot"],["guide","table"]);
+  const t0=performance.now(),D=RM?1:1100;
+  await new Promise(res=>{const f=()=>{const p=Math.min(1,(performance.now()-t0)/D);S.rAnim=1-(1-p)**3;panel(true);if(p<1)requestAnimationFrame(f);else res()};f()});
+  S.rAnim=1;draw();panel();pulse("#r5");pulse("#rbox");
+  await wait(900);
+  S.busy=false;ui();stepFocus();
+}
+
+/* ---------- ① 組み合わせポップアップ ---------- */
+function openPair(){S.slot="x";renderPair();open("#pairOv")}
+function renderPair(){
+  $("#dsTabs").innerHTML=DS.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===S.d}">${esc(d.name)}</button>`).join("");
+  const d=ds(),G=[];
+  d.cols.forEach((c,i)=>{const g=d.grp[c];let o=G.find(x=>x.g===g);if(!o)G.push(o={g,items:[]});o.items.push([c,i])});
+  $("#vList").innerHTML=G.map(o=>`<div class="grp"><h5>${esc(o.g)}</h5><div class="chips">${o.items.map(([c,i])=>`<button data-v="${i}" class="${i===S.x?"isx":i===S.y?"isy":""}">${esc(d.head[c])}</button>`).join("")}</div></div>`).join("");
+  $("#sx").textContent=xn();$("#sy").textContent=yn();
+  document.querySelectorAll(".slot").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===S.slot));
+  $("#slotHint").textContent=S.slot==="x"?"下の一覧から「横軸」にするデータをタップ":"下の一覧から「縦軸」にするデータをタップ";
+  $("#dsNote").textContent=(d.note||"")+(d.note?" ":"")+(d.builtin?"出典:独立行政法人統計センター「SSDSE」を加工して作成":"");
+}
+$("#dsTabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;saveDraft();S.d=+b.dataset.d;S.x=0;S.y=1;S.slot="x";renderPair();renderAll()};
+document.querySelectorAll(".slot").forEach(b=>b.onclick=()=>{S.slot=b.dataset.s;renderPair()});
+$("#vList").onclick=e=>{const b=e.target.closest("button");if(!b)return;saveDraft();const v=+b.dataset.v;
+  if(S.slot==="x"){if(v===S.y)S.y=S.x;S.x=v;S.slot="y"}else{if(v===S.x)S.x=S.y;S.y=v}
+  renderPair();renderAll()};
+$("#pairOk").onclick=()=>{close("#pairOv");loadDraft();go(2)};
+
+/* ---------- ② 予想ポップアップ ---------- */
+const ICON=(()=>{
+  let s=11;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647};
+  const nor=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());
+  const base=Array.from({length:22},()=>[nor(),nor()]);
+  return [0.95,0.6,0,-0.6,-0.95].map(r=>base.map(([a,b])=>{const y=r*a+Math.sqrt(1-r*r)*b;return [50+a*15,50-y*15]}));
+})();
+function openPred(){
+  $("#predQ").innerHTML=`「<b>${esc(xn())}</b>」が大きいほど、「<b>${esc(yn())}</b>」は…?`;
+  renderPredGrid();open("#predOv");
+}
+const predBtns=sel=>CATS.map((c,i)=>`<button class="c${i}" data-p="${i}" aria-pressed="${sel===i}">
+    <svg viewBox="0 0 100 100" aria-hidden="true">${ICON[i].map(([x,y])=>`<circle cx="${Math.max(6,Math.min(94,x)).toFixed(1)}" cy="${Math.max(6,Math.min(94,y)).toFixed(1)}" r="3.6" fill="currentColor"/>`).join("")}</svg>${c}</button>`).join("");
+function renderPredGrid(){
+  $("#predGrid").innerHTML=predBtns(S.tmpPred);
+  $("#predOk").disabled=S.tmpPred==null;
+}
+$("#predGrid").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.tmpPred=+b.dataset.p;renderPredGrid()};
+$("#predOk").onclick=()=>{if(S.tmpPred==null)return;S.pred=S.tmpPred;close("#predOv");go(3);pulse("#r2")};
+
+/* ---------- ⑥ 考察(左下の欄) ---------- */
+function openK(){
+  const st=stats(),rc=st?catOfR(st.r):null;
+  $("#q1").textContent=rc===2?"なぜ相関がなかったと考えられますか?":"なぜ相関があったと考えられますか?";
+  $("#q1sub").textContent=S.pred===rc?"予想どおりだった理由も考えてみよう(1か所にまとめて書けばOK)":"予想とどこがずれたか、なぜずれたのかもふくめて書こう(1か所にまとめて書けばOK)";
+  $("#t1").disabled=S.saved;
+  $("#saveBtn").hidden=S.saved;
+  setTimeout(()=>{$("#kin").scrollIntoView({block:"end",behavior:RM?"auto":"smooth"});if(!S.saved)$("#t1").focus()},80);
+}
+function saveDraft(){drafts[key()]={t1:$("#t1").value}}
+function loadDraft(){const d=drafts[key()]||{};$("#t1").value=d.t1||""}
+
+/* ---------- 表 ---------- */
+function renderTable(){
+  const d=ds();
+  $("#thd").innerHTML=`<tr><th>${esc(d.head[0])}</th><th>横 ${esc(xn())}</th><th>縦 ${esc(yn())}</th></tr>`;
+  $("#tbd").innerHTML=d.rows.map((r,i)=>`<tr data-i="${i}"><td>${esc(r[0])}</td><td>${esc(r[xc()])}</td><td>${esc(r[yc()])}</td></tr>`).join("");
+  marks();
+}
+function marks(){
+  for(const tr of $("#tbd").children){const i=+tr.dataset.i;tr.classList.toggle("on",S.pl.has(i));tr.classList.toggle("last",i===S.last)}
+}
+function scrollToRow(i){const tr=$(`#tbd tr[data-i="${i}"]`);if(tr)$("#tw").scrollTop=tr.offsetTop-30}
+$("#tbd").onclick=e=>{
+  const tr=e.target.closest("tr");if(!tr)return;const i=+tr.dataset.i;
+  if(S.step<3){toast(S.step===1?"まず①で組み合わせを決めよう":"まず②で予想を確定しよう");return}
+  if(S.step>3){if(S.pl.has(i)){S.last=i;marks();draw()}return}
+  if(S.manual<MANUAL){if(S.busy)return;if(S.pl.has(i)){toast("その点はもう打ちました");return}
+    S.target=i;S.last=i;marks();ui();draw();stepFocus();return}
+  if(S.pl.has(i)&&S.last===i){S.pl.delete(i);S.order=S.order.filter(k=>k!==i);S.last=-1}
+  else{if(!S.pl.has(i)){S.pl.add(i);S.order.push(i);pop(i)}S.last=i;setTimeout(()=>scrollToRow(i),160)}
+  afterPlot();
+};
+function afterPlot(){marks();ui();draw();panel();if(allIn()&&S.step===3){focus(["guide"],["res"])}}
+let allTimer=null;
+function plotAll(){
+  clearInterval(allTimer);
+  const rest=ds().rows.map((_,i)=>i).filter(i=>!S.pl.has(i));
+  focus(["plot"],["res"]);
+  if(RM){rest.forEach(i=>{S.pl.add(i);S.order.push(i)});S.last=-1;afterPlot();return}
+  allTimer=setInterval(()=>{const i=rest.shift();if(i===undefined||S.step!==3){clearInterval(allTimer);S.last=-1;afterPlot();return}
+    S.pl.add(i);S.order.push(i);S.last=i;pop(i);marks();scrollToRow(i);ui();draw()},45);
+}
+$("#meanBtn").onclick=e=>{S.mean=!S.mean;e.currentTarget.setAttribute("aria-pressed",S.mean);draw()};
+$("#quadBtn").onclick=e=>{S.quad=!S.quad;e.currentTarget.setAttribute("aria-pressed",S.quad);draw();if(S.quad&&!S.pl.size)toast("点を打つと色分けされます")};
+$("#judgeBtn").onclick=e=>{S.judgeOn=!S.judgeOn;e.currentTarget.setAttribute("aria-pressed",S.judgeOn);draw();panel()};
+
+/* ---------- 統計 ---------- */
+function stats(){
+  const ids=[...S.pl];const n=ids.length;if(!n)return null;
+  const X=ids.map(i=>val(i,xc())),Y=ids.map(i=>val(i,yc()));
+  const mx=X.reduce((a,b)=>a+b,0)/n,my=Y.reduce((a,b)=>a+b,0)/n;
+  let sxx=0,syy=0,sxy=0;for(let k=0;k<n;k++){const dx=X[k]-mx,dy=Y[k]-my;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy}
+  return {n,mx,my,r:(sxx>0&&syy>0)?sxy/Math.sqrt(sxx*syy):0};
+}
+
+/* ---------- レイアウト:散布図を正方形に ---------- */
+function layout(){
+  const hold=$("#hold"),main=hold;
+  if(innerWidth<=900||innerHeight<=470){["--sw","--lw","--pw"].forEach(p=>hold.style.removeProperty(p));return}
+  const W=hold.clientWidth-20,H=hold.clientHeight-20;
+  const plot=Math.max(320,Math.min(H*1.06,W-350));
+  const left=Math.max(340,Math.min(W-plot-10,480));
+  main.style.setProperty("--sw",(left+10+plot)+"px");
+  main.style.setProperty("--lw",left+"px");main.style.setProperty("--pw",plot+"px");
+}
+
+/* ---------- 散布図 ---------- */
+const cv=$("#cv"),ctx=cv.getContext("2d");
+let G={};
+function nice(lo,hi){
+  if(lo===hi){lo-=1;hi+=1}
+  const nonneg=lo>=0,pad=(hi-lo)*0.06;lo-=pad;hi+=pad;if(nonneg&&lo<0)lo=0;
+  const raw=(hi-lo)/6,p=10**Math.floor(Math.log10(raw)),f=raw/p;
+  const st=(f<1.5?1:f<3?2:f<7?5:10)*p;
+  return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st,dec:Math.max(0,-Math.floor(Math.log10(st)+1e-9))};
+}
+const probe=document.createElement("i");probe.style.display="none";document.body.appendChild(probe);
+const css=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
+function geo(){
+  const W=cv.clientWidth,H=cv.clientHeight,d=ds();
+  const xs=d.rows.map((_,i)=>val(i,xc())),ys=d.rows.map((_,i)=>val(i,yc()));
+  const sx=nice(Math.min(...xs),Math.max(...xs)),sy=nice(Math.min(...ys),Math.max(...ys));
+  const L=W<520?50:62,R=16,T=16,B=W<520?42:50;
+  G={W,H,L,R,T,B,pw:W-L-R,ph:H-T-B,sx,sy,
+    X:v=>L+(v-sx.lo)/(sx.hi-sx.lo)*(W-L-R),Y:v=>T+(1-(v-sy.lo)/(sy.hi-sy.lo))*(H-T-B)};
+}
+const popT={};
+function pop(i){popT[i]=performance.now();if(!RM)anim()}
+let animOn=false;
+function anim(){if(animOn)return;animOn=true;const f=()=>{draw();const now=performance.now();
+  if(Object.values(popT).some(t=>now-t<300)||(S.reveal&&now-S.reveal.t0<900)||(S.guess&&now-S.guess.t0<2600))requestAnimationFrame(f);else{animOn=false;draw()}};requestAnimationFrame(f)}
+
+function draw(){
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(!W||!H)return;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);geo();
+  const ink=css("--ink"),mut=css("--mut"),line=css("--line"),card=css("--card"),pos=css("--pos"),neg=css("--neg");
+  const {L,T,pw,ph,sx,sy,X,Y}=G,d=ds();
+  ctx.fillStyle=card;ctx.fillRect(0,0,W,H);
+  const st=stats();
+  // 正負の領域
+  if(S.quad&&st){
+    const mx=X(st.mx),my=Y(st.my);
+    ctx.save();ctx.globalAlpha=.1;
+    ctx.fillStyle=pos;ctx.fillRect(mx,T,L+pw-mx,my-T);ctx.fillRect(L,my,mx-L,T+ph-my);
+    ctx.fillStyle=neg;ctx.fillRect(L,T,mx-L,my-T);ctx.fillRect(mx,my,L+pw-mx,T+ph-my);
+    ctx.restore();
+  }
+  ctx.font=`12px "BIZ UDPGothic",sans-serif`;ctx.lineWidth=1;
+  ctx.strokeStyle=line;ctx.fillStyle=mut;ctx.textAlign="center";ctx.textBaseline="top";
+  const skip=W<420?2:1;let k=0;
+  for(let v=sx.lo;v<=sx.hi+sx.st/2;v+=sx.st,k++){const x=Math.round(X(v))+.5;ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,T+ph);ctx.stroke();if(k%skip==0)ctx.fillText(v.toFixed(sx.dec),x,T+ph+6)}
+  ctx.textAlign="right";ctx.textBaseline="middle";k=0;
+  for(let v=sy.lo;v<=sy.hi+sy.st/2;v+=sy.st,k++){const y=Math.round(Y(v))+.5;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);ctx.stroke();if(k%skip==0)ctx.fillText(v.toFixed(sy.dec),L-6,y)}
+  ctx.strokeStyle=ink;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(L,T);ctx.lineTo(L,T+ph);ctx.lineTo(L+pw,T+ph);ctx.stroke();
+  ctx.fillStyle=ink;ctx.font=`bold 13px "BIZ UDPGothic",sans-serif`;ctx.textAlign="right";ctx.textBaseline="bottom";
+  ctx.fillText("横:"+xn(),L+pw,H-4);
+  ctx.save();ctx.translate(13,T);ctx.rotate(-Math.PI/2);ctx.textAlign="right";ctx.textBaseline="middle";ctx.fillText("縦:"+yn(),0,0);ctx.restore();
+  if((S.mean||S.quad)&&st){
+    ctx.save();ctx.setLineDash([6,5]);ctx.lineWidth=1.5;ctx.strokeStyle=css("--hiline");
+    const mx=X(st.mx),my=Y(st.my);
+    ctx.beginPath();ctx.moveTo(mx,T);ctx.lineTo(mx,T+ph);ctx.moveTo(L,my);ctx.lineTo(L+pw,my);ctx.stroke();ctx.restore();
+    ctx.font=`bold 12px "BIZ UDPGothic",sans-serif`;
+    tag(`x̄=${fmt(st.mx)}`,mx,T+ph-26,"top");tag(`ȳ=${fmt(st.my)}`,L+6,my-2,"leftup");
+  }
+  if(S.quad&&st){ // 領域ごとの点の数
+    let pp=0,nn=0;for(const i of S.pl){const s=(val(i,xc())-st.mx)*(val(i,yc())-st.my);if(s>0)pp++;else if(s<0)nn++}
+    const mx=X(st.mx),my=Y(st.my);ctx.font=`bold 13px "BIZ UDPGothic",sans-serif`;
+    const lab=(t,x,y,al,col)=>{ctx.textAlign=al;ctx.textBaseline="middle";ctx.lineWidth=4;ctx.strokeStyle=card;ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)};
+    const ty=Math.max(T+110,Math.min(my-30,T+130)),by=T+ph-80,okT=my-T>130,okB=T+ph-my>100;
+    if(okT&&L+pw-mx>90)lab("正の領域",L+pw-10,ty,"right",pos);
+    if(okT&&mx-L>90)lab("負の領域",L+10,ty,"left",neg);
+    if(okB&&mx-L>90)lab("正の領域",L+10,by,"left",pos);
+    if(okB&&L+pw-mx>90)lab("負の領域",L+pw-10,by,"right",neg);
+    ctx.font=`bold 14px "BIZ UDPGothic",sans-serif`;
+    lab(`正の領域 ${pp}点 / 負の領域 ${nn}点`,L+pw/2,T+ph-50,"center",ink);
+  }
+  if(S.last>=0&&S.pl.has(S.last)){
+    const px=X(val(S.last,xc())),py=Y(val(S.last,yc()));
+    ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle=css("--hiline");ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,T+ph);ctx.moveTo(px,py);ctx.lineTo(L,py);ctx.stroke();ctx.restore();
+    ctx.font=`bold 12px "BIZ UDPGothic",sans-serif`;
+    tag(d.rows[S.last][xc()],px,T+ph+3,"top",true);tag(d.rows[S.last][yc()],L-3,py+10,"right",true);
+  }
+  const now=performance.now();
+  for(const i of S.order){
+    const vx=val(i,xc()),vy=val(i,yc()),px=X(vx),py=Y(vy);
+    const t=popT[i]?Math.min(1,(now-popT[i])/300):1;const s=t<1?1+Math.sin(t*Math.PI)*0.9:1;
+    let col=ink;if(S.quad&&st){const sg=(vx-st.mx)*(vy-st.my);col=sg>0?pos:sg<0?neg:mut}
+    ctx.beginPath();ctx.arc(px,py,(i===S.last?7:5.5)*s,0,7);ctx.fillStyle=col;ctx.fill();
+    if(i===S.last){ctx.lineWidth=3;ctx.strokeStyle=css("--hiline");ctx.stroke()}
+  }
+  drawGuess(now);
+  if(S.stroke.length>1){
+    ctx.save();ctx.lineWidth=3.5;ctx.lineCap="round";ctx.lineJoin="round";ctx.strokeStyle=css("--pen");ctx.globalAlpha=.9;
+    ctx.beginPath();S.stroke.forEach((p,j)=>{const x=L+p[0]*pw,y=T+p[1]*ph;j?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.restore();
+  }
+  // 確定後:楕円の長軸を矢印で
+  if(S.reveal&&S.judge&&S.judgeOn){
+    const J=S.judge,p=Math.min(1,(now-S.reveal.t0)/700),e=1-(1-p)**3,c=J.cat;
+    const col=c<2?pos:c>2?neg:mut,cx=L+J.cx*pw,cy=T+J.cy*ph;
+    if(c===2){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=4;ctx.setLineDash([8,6]);ctx.beginPath();ctx.arc(cx,cy,J.a*0.9*e,0,7);ctx.stroke();ctx.restore()}
+    else{
+      const len=J.a*1.25*e,ux=J.ux,uy=-J.uy,sgn=ux>=0?1:-1;
+      const x1=cx-ux*len*sgn,y1=cy-uy*len*sgn,x2=cx+ux*len*sgn,y2=cy+uy*len*sgn;
+      ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=5;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+      if(e>.2){const an=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2+Math.cos(an)*6,y2+Math.sin(an)*6);
+        ctx.lineTo(x2-Math.cos(an-.45)*20,y2-Math.sin(an-.45)*20);ctx.lineTo(x2-Math.cos(an+.45)*20,y2-Math.sin(an+.45)*20);ctx.closePath();ctx.fill()}
+      ctx.restore();
+    }
+  }
+  if(S.judge&&S.judgeOn){
+    const c=S.judge.cat,col=c<2?pos:c>2?neg:css("--non");
+    ctx.font=`bold 15px "BIZ UDPGothic",sans-serif`;
+    const txt="楕円の判定:"+CATS[c],w=ctx.measureText(txt).width+24;
+    ctx.fillStyle=col;rr(L+10,T+8,w,32,16);ctx.fill();
+    ctx.fillStyle="#fff";ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText(txt,L+22,T+24);
+    ctx.font=`12px "BIZ UDPGothic",sans-serif`;ctx.fillStyle=mut;
+    ctx.fillText(`囲んだ点 ${S.judge.inside} / ${S.pl.size}`+(S.judge.open?"(線を閉じて囲もう)":""),L+12,T+52);
+  }
+  if(S.showR&&st&&S.rAnim>=1){
+    ctx.font=`bold 15px "BIZ UDPGothic",sans-serif`;const txt=`r = ${st.r.toFixed(3)}`,w=ctx.measureText(txt).width+24;
+    const y0=S.judge&&S.judgeOn?T+64:T+8;
+    ctx.fillStyle=ink;rr(L+pw-w-8,y0,w,32,16);ctx.fill();ctx.fillStyle=card;ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText(txt,L+pw-w+4,y0+16);
+  }
+  if(!S.pl.size){ctx.fillStyle=mut;ctx.font=`14px "BIZ UDPGothic",sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(S.step<3?"①→②のあとで点を打ちます":S.manual<MANUAL?"表の行を選んでから、ここに自分で点を打とう":"左の表の行をタップすると点が打たれます",L+pw/2,T+ph/2)}
+}
+function fmt(v){return Math.abs(v)>=100?v.toFixed(1):v.toFixed(2)}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function tag(t,x,y,anchor,hl){
+  const w=ctx.measureText(t).width+12,h=20;let bx=x-w/2,by=y;
+  if(anchor==="right"){bx=x-w;by=y-h}if(anchor==="leftup"){bx=x;by=y-h}
+  bx=Math.max(2,Math.min(G.W-w-2,bx));
+  ctx.fillStyle=hl?css("--hiline"):css("--card");rr(bx,by,w,h,6);ctx.fill();
+  if(!hl){ctx.strokeStyle=css("--hiline");ctx.lineWidth=1;ctx.stroke()}
+  ctx.fillStyle=hl?"#1a1a1a":css("--ink");ctx.textAlign="left";ctx.textBaseline="middle";ctx.fillText(t,bx+6,by+h/2+1);
+}
+const roHold=new ResizeObserver(()=>layout());roHold.observe($("#hold"));
+const roFig=new ResizeObserver(()=>draw());roFig.observe($("#fig"));
+
+/* ---------- 指の操作 ---------- */
+let drawing=false;
+function loc(e){const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+cv.addEventListener("pointerdown",e=>{
+  const [x,y]=loc(e);
+  if(S.step===4&&!S.busy){drawing=true;cv.setPointerCapture(e.pointerId);S.stroke=[[(x-G.L)/G.pw,(y-G.T)/G.ph]];S.judge=null;draw();return}
+  if(S.step===3&&S.manual<MANUAL&&!S.busy){if(S.target<0){toast("まず左の表の行をタップしよう");return}placeGuess(x,y);return}
+  let best=-1,bd=22;
+  for(const i of S.pl){const dd=Math.hypot(G.X(val(i,xc()))-x,G.Y(val(i,yc()))-y);if(dd<bd){bd=dd;best=i}}
+  if(best>=0){S.last=best;marks();draw();scrollToRow(best)}
+});
+cv.addEventListener("pointermove",e=>{
+  if(!drawing)return;const [x,y]=loc(e);const p=[(x-G.L)/G.pw,(y-G.T)/G.ph],q=S.stroke[S.stroke.length-1];
+  if(Math.hypot((p[0]-q[0])*G.pw,(p[1]-q[1])*G.ph)>2){S.stroke.push(p);draw()}
+});
+const endDraw=()=>{if(!drawing)return;drawing=false;
+  let len=0;for(let j=1;j<S.stroke.length;j++)len+=Math.hypot((S.stroke[j][0]-S.stroke[j-1][0])*G.pw,(S.stroke[j][1]-S.stroke[j-1][1])*G.ph);
+  if(len<60){S.stroke=[];S.judge=null;toast("もう少し大きく囲んでみよう")}else analyze();
+  ui();draw();panel()};
+cv.addEventListener("pointerup",endDraw);cv.addEventListener("pointercancel",endDraw);
+
+/* 楕円の形から相関を判定:主成分で長軸の向きと細長さを求める */
+function analyze(){
+  const P=S.stroke.map(p=>[p[0]*G.pw,-(p[1]*G.ph)]);
+  const seg=[0];for(let j=1;j<P.length;j++)seg.push(seg[j-1]+Math.hypot(P[j][0]-P[j-1][0],P[j][1]-P[j-1][1]));
+  const tot=seg[seg.length-1],N=80,R=[];let j=1;
+  for(let k=0;k<N;k++){const s=tot*k/N;while(j<P.length-1&&seg[j]<s)j++;const a=P[j-1],b=P[j],u=(s-seg[j-1])/((seg[j]-seg[j-1])||1);R.push([a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u])}
+  const mx=R.reduce((s,p)=>s+p[0],0)/N,my=R.reduce((s,p)=>s+p[1],0)/N;
+  let a=0,b=0,c=0;for(const p of R){const dx=p[0]-mx,dy=p[1]-my;a+=dx*dx;b+=dx*dy;c+=dy*dy}
+  const tr=(a+c)/2,dt=Math.sqrt(((a-c)/2)**2+b*b),l1=tr+dt,l2=Math.max(0,tr-dt);
+  const ratio=Math.sqrt(l2/l1),th=0.5*Math.atan2(2*b,a-c),deg=th*180/Math.PI;
+  let cat;
+  if(ratio>=0.62||Math.abs(deg)<12||Math.abs(deg)>78)cat=2;
+  else cat=deg>0?(ratio<0.38?0:1):(ratio<0.38?4:3);
+  const poly=S.stroke.map(p=>[G.L+p[0]*G.pw,G.T+p[1]*G.ph]);let inside=0;
+  for(const i of S.pl){const x=G.X(val(i,xc())),y=G.Y(val(i,yc()));let o=false;
+    for(let m=0,n=poly.length-1;m<poly.length;n=m++){const [xi,yi]=poly[m],[xj,yj]=poly[n];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))o=!o}
+    if(o)inside++}
+  const f=poly[0],l=poly[poly.length-1],open=Math.hypot(f[0]-l[0],f[1]-l[1])>Math.sqrt(l1/N)*1.2;
+  S.judge={cat,inside,open,cx:mx/G.pw,cy:-my/G.ph,ux:Math.cos(th),uy:Math.sin(th),a:Math.sqrt(2*l1/N)};
+}
+
+/* ---------- ③ 自分で点を打つ(答え合わせの演出) ---------- */
+async function placeGuess(x,y){
+  const i=S.target,{L,T,pw,ph,sx,sy}=G;
+  x=Math.max(L,Math.min(L+pw,x));y=Math.max(T,Math.min(T+ph,y));
+  const gx=sx.lo+(x-L)/pw*(sx.hi-sx.lo),gy=sy.lo+(1-(y-T)/ph)*(sy.hi-sy.lo);
+  const ax=G.X(val(i,xc())),ay=G.Y(val(i,yc())),d=Math.hypot(ax-x,ay-y),unit=Math.min(pw,ph);
+  const grade=d<=Math.max(9,unit*0.02)?2:d<=unit*0.07?1:0;
+  S.busy=true;S.guess={i,gx,gy,t0:performance.now(),grade};ui();focus(["plot"],["res"]);anim();
+  await wait(950);
+  S.pl.add(i);S.order.push(i);pop(i);marks();draw();
+  const dx=val(i,xc())-gx,dy=val(i,yc())-gy,f=(v,dc)=>(v>=0?"+":"−")+Math.abs(v).toFixed(dc);
+  const h=$("#hit");h.style.left=Math.max(120,Math.min(G.W-120,ax))+"px";h.style.top=Math.max(90,ay)+"px";
+  h.innerHTML=grade===2?"<b>ぴったり!</b>正しい位置に打てました":`<b>${grade===1?"おしい!":"もう少し"}</b>ずれ:横 ${f(-dx,sx.dec)}/縦 ${f(-dy,sy.dec)}`;
+  h.className="hit show"+(grade===2?" perfect":"");
+  await wait(grade===2?1500:1700);
+  h.className="hit out"+(grade===2?" perfect":"");
+  await wait(350);h.className="hit";
+  S.manual++;S.target=-1;S.busy=false;
+  if(S.manual===MANUAL)toast("ここからは、行をタップすると自動で点が打たれます");
+  setTimeout(()=>scrollToRow(i),100);
+  ui();draw();panel();stepFocus();
+}
+function drawGuess(now){
+  const g=S.guess;if(!g)return;const t=now-g.t0;if(t>2600){return}
+  const {X,Y}=G,gx=X(g.gx),gy=Y(g.gy),ax=X(val(g.i,xc())),ay=Y(val(g.i,yc()));
+  const pen=css("--pen"),hi=css("--hiline");
+  ctx.save();
+  // 自分が打った位置
+  const a1=Math.min(1,t/200);ctx.globalAlpha=t<2000?1:Math.max(0,1-(t-2000)/600);
+  ctx.lineWidth=3;ctx.strokeStyle=pen;ctx.beginPath();ctx.arc(gx,gy,8*a1,0,7);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(gx-5,gy);ctx.lineTo(gx+5,gy);ctx.moveTo(gx,gy-5);ctx.lineTo(gx,gy+5);ctx.stroke();
+  // 正しい位置へ移動
+  if(t>300){const p=Math.min(1,(t-300)/600),e=1-(1-p)**3,mx=gx+(ax-gx)*e,my=gy+(ay-gy)*e;
+    ctx.setLineDash([4,4]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(mx,my);ctx.stroke();ctx.setLineDash([]);
+    if(p<1){ctx.fillStyle=pen;ctx.beginPath();ctx.arc(mx,my,6,0,7);ctx.fill()}}
+  // ぴったりの演出
+  if(g.grade===2&&t>900&&t<2200){const q=(t-900)/1300;
+    ctx.globalAlpha=1-q;ctx.strokeStyle=hi;ctx.lineWidth=4;
+    for(const k of [0,0.25]){const qq=Math.max(0,q-k);ctx.beginPath();ctx.arc(ax,ay,10+qq*60,0,7);ctx.stroke()}
+    ctx.lineWidth=3;ctx.lineCap="round";
+    for(let n=0;n<12;n++){const an=n/12*Math.PI*2,r1=14+q*30,r2=22+q*52;ctx.strokeStyle=n%2?hi:pen;
+      ctx.beginPath();ctx.moveTo(ax+Math.cos(an)*r1,ay+Math.sin(an)*r1);ctx.lineTo(ax+Math.cos(an)*r2,ay+Math.sin(an)*r2);ctx.stroke()}}
+  ctx.restore();
+}
+
+/* ---------- 実験モード ---------- */
+const LB={d:0,x:0,y:1,pts:[],orig:[],del:[],drag:-1,hot:false,sx:null,sy:null};
+const lcv=$("#lcv"),lctx=lcv.getContext("2d");let LG={};
+function labFill(){
+  $("#lDs").innerHTML=DS.map((d,i)=>`<option value="${i}">${esc(d.name)}</option>`).join("");$("#lDs").value=LB.d;
+  const d=DS[LB.d],o=d.cols.map((c,i)=>`<option value="${i}">${esc(d.head[c])}</option>`).join("");
+  $("#lX").innerHTML=o;$("#lY").innerHTML=o;$("#lX").value=LB.x;$("#lY").value=LB.y;
+}
+function labLoad(){
+  const d=DS[LB.d],cx=d.cols[LB.x],cy=d.cols[LB.y];
+  LB.orig=d.rows.map(r=>({x:+r[cx],y:+r[cy],lab:r[0]}));LB.pts=LB.orig.map((p,i)=>({...p,o:i}));LB.del=[];
+  const xs=LB.orig.map(p=>p.x),ys=LB.orig.map(p=>p.y),ex=(Math.max(...xs)-Math.min(...xs))*0.15||1,ey=(Math.max(...ys)-Math.min(...ys))*0.15||1;
+  const lo=(m,e)=>m>=0?Math.max(0,m-e):m-e;LB.sx=nice(lo(Math.min(...xs),ex),Math.max(...xs)+ex);LB.sy=nice(lo(Math.min(...ys),ey),Math.max(...ys)+ey);
+  LB.drag=-1;labDraw();
+}
+function labStats(){
+  const P=LB.pts,n=P.length,mx=P.reduce((a,p)=>a+p.x,0)/n,my=P.reduce((a,p)=>a+p.y,0)/n;
+  let a=0,b=0,c=0,pp=0,nn=0;for(const p of P){const dx=p.x-mx,dy=p.y-my;a+=dx*dx;b+=dx*dy;c+=dy*dy;if(dx*dy>0)pp++;else if(dx*dy<0)nn++}
+  return {mx,my,r:a>0&&c>0?b/Math.sqrt(a*c):0,pp,nn};
+}
+function labDraw(){
+  const dpr=devicePixelRatio||1,W=lcv.clientWidth,H=lcv.clientHeight;if(!W||!H||!LB.sx)return;
+  if(lcv.width!==Math.round(W*dpr)||lcv.height!==Math.round(H*dpr)){lcv.width=Math.round(W*dpr);lcv.height=Math.round(H*dpr)}
+  const c=lctx;c.setTransform(dpr,0,0,dpr,0,0);
+  const L=W<520?50:62,T=16,pw=W-L-16,ph=H-T-(W<520?42:50),sx=LB.sx,sy=LB.sy;
+  const X=v=>L+(v-sx.lo)/(sx.hi-sx.lo)*pw,Y=v=>T+(1-(v-sy.lo)/(sy.hi-sy.lo))*ph;LG={L,T,pw,ph,X,Y};
+  const ink=css("--ink"),mut=css("--mut"),line=css("--line"),card=css("--card"),pos=css("--pos"),neg=css("--neg"),hi=css("--hiline");
+  const st=labStats(),mx=X(st.mx),my=Y(st.my),d=DS[LB.d];
+  c.fillStyle=card;c.fillRect(0,0,W,H);
+  c.save();c.globalAlpha=.13;c.fillStyle=pos;c.fillRect(mx,T,L+pw-mx,my-T);c.fillRect(L,my,mx-L,T+ph-my);
+  c.fillStyle=neg;c.fillRect(L,T,mx-L,my-T);c.fillRect(mx,my,L+pw-mx,T+ph-my);c.restore();
+  c.font=`12px "BIZ UDPGothic",sans-serif`;c.strokeStyle=line;c.fillStyle=mut;c.lineWidth=1;c.textAlign="center";c.textBaseline="top";
+  for(let v=sx.lo;v<=sx.hi+sx.st/2;v+=sx.st){const x=Math.round(X(v))+.5;c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();c.fillText(v.toFixed(sx.dec),x,T+ph+6)}
+  c.textAlign="right";c.textBaseline="middle";
+  for(let v=sy.lo;v<=sy.hi+sy.st/2;v+=sy.st){const y=Math.round(Y(v))+.5;c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();c.fillText(v.toFixed(sy.dec),L-6,y)}
+  c.strokeStyle=ink;c.lineWidth=1.5;c.beginPath();c.moveTo(L,T);c.lineTo(L,T+ph);c.lineTo(L+pw,T+ph);c.stroke();
+  c.fillStyle=ink;c.font=`bold 13px "BIZ UDPGothic",sans-serif`;c.textAlign="right";c.textBaseline="bottom";c.fillText("横:"+d.head[d.cols[LB.x]],L+pw,H-4);
+  c.save();c.translate(13,T);c.rotate(-Math.PI/2);c.textAlign="right";c.textBaseline="middle";c.fillText("縦:"+d.head[d.cols[LB.y]],0,0);c.restore();
+  c.save();c.setLineDash([6,5]);c.lineWidth=2;c.strokeStyle=hi;c.beginPath();c.moveTo(mx,T);c.lineTo(mx,T+ph);c.moveTo(L,my);c.lineTo(L+pw,my);c.stroke();c.restore();
+  const tg=(t,x,y,bg,fg)=>{c.font=`bold 12px "BIZ UDPGothic",sans-serif`;const w=c.measureText(t).width+12;let bx=Math.max(2,Math.min(W-w-2,x-w/2));c.fillStyle=bg;c.beginPath();c.roundRect?c.roundRect(bx,y,w,20,6):c.rect(bx,y,w,20);c.fill();c.fillStyle=fg;c.textAlign="left";c.textBaseline="middle";c.fillText(t,bx+6,y+11)};
+  tg(`x̄=${fmt(st.mx)}`,mx,T+ph-26,hi,"#1a1a1a");tg(`ȳ=${fmt(st.my)}`,L+40,my-22,hi,"#1a1a1a");
+  // 動かした点の元の位置
+  LB.pts.forEach(p=>{const o=LB.orig[p.o];if(o.x===p.x&&o.y===p.y)return;c.save();c.strokeStyle=mut;c.globalAlpha=.6;c.setLineDash([3,3]);c.beginPath();c.moveTo(X(o.x),Y(o.y));c.lineTo(X(p.x),Y(p.y));c.stroke();c.setLineDash([]);c.beginPath();c.arc(X(o.x),Y(o.y),4.5,0,7);c.stroke();c.restore()});
+  LB.pts.forEach((p,i)=>{const s=(p.x-st.mx)*(p.y-st.my),px=X(p.x),py=Y(p.y);c.beginPath();c.arc(px,py,i===LB.drag?9:6,0,7);c.fillStyle=s>0?pos:s<0?neg:mut;c.fill();c.lineWidth=2;c.strokeStyle=card;c.stroke()});
+  if(LB.drag>=0){const p=LB.pts[LB.drag];tg(`${p.lab}(${fmt(p.x)}, ${fmt(p.y)})`,X(p.x),Y(p.y)-34,ink,card)}
+  $("#lrv").textContent=st.r.toFixed(3);$("#lmk").style.left=((st.r+1)/2*100)+"%";
+  $("#lcp").textContent=st.pp+"点";$("#lcn").textContent=st.nn+"点";
+  const mv=LB.pts.filter(p=>p.x!==LB.orig[p.o].x||p.y!==LB.orig[p.o].y).length;$("#lMoved").textContent=[mv?`動かした点:${mv}個`:"",LB.del.length?`外した点:${LB.del.length}個`:""].filter(Boolean).join(" / ");
+  $("#delBox").hidden=!LB.del.length;$("#delList").innerHTML=LB.del.map((p,i)=>`<button data-r="${i}">${esc(p.lab)}</button>`).join("");
+}
+function lloc(e){const b=lcv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+lcv.addEventListener("pointerdown",e=>{const [x,y]=lloc(e);let best=-1,bd=26;
+  LB.pts.forEach((p,i)=>{const dd=Math.hypot(LG.X(p.x)-x,LG.Y(p.y)-y);if(dd<bd){bd=dd;best=i}});
+  if(best>=0){LB.drag=best;lcv.setPointerCapture(e.pointerId);$("#trash").classList.add("near");labDraw()}});
+lcv.addEventListener("pointermove",e=>{if(LB.drag<0)return;const [x,y]=lloc(e),{L,T,pw,ph}=LG,sx=LB.sx,sy=LB.sy;
+  const cx=Math.max(L,Math.min(L+pw,x)),cy=Math.max(T,Math.min(T+ph,y));
+  const p=LB.pts[LB.drag];p.x=sx.lo+(cx-L)/pw*(sx.hi-sx.lo);p.y=sy.lo+(1-(cy-T)/ph)*(sy.hi-sy.lo);
+  const tr=$("#trash").getBoundingClientRect(),hot=e.clientX>tr.left-10&&e.clientX<tr.right+10&&e.clientY>tr.top-10&&e.clientY<tr.bottom+10;
+  LB.hot=hot;$("#trash").classList.toggle("hot",hot);labDraw()});
+const lend=()=>{if(LB.drag<0)return;
+  if(LB.hot){if(LB.pts.length<=3){toast("点は3つ以上残してください")}else{const p=LB.pts.splice(LB.drag,1)[0];LB.del.push(p);
+    const t=$("#trash");t.classList.remove("gulp");void t.offsetWidth;t.classList.add("gulp");toast(`「${p.lab}」をデータから外しました`)}}
+  LB.drag=-1;LB.hot=false;$("#trash").classList.remove("hot","near");labDraw()};
+$("#delList").onclick=e=>{const b=e.target.closest("button");if(!b)return;const p=LB.del.splice(+b.dataset.r,1)[0];const o=LB.orig[p.o];LB.pts.push({...o,o:p.o});labDraw()};
+lcv.addEventListener("pointerup",lend);lcv.addEventListener("pointercancel",lend);
+$("#lDs").onchange=e=>{LB.d=+e.target.value;LB.x=0;LB.y=1;labFill();labLoad()};
+$("#lX").onchange=e=>{LB.x=+e.target.value;if(LB.x===LB.y){LB.y=(LB.x+1)%DS[LB.d].cols.length;$("#lY").value=LB.y}labLoad()};
+$("#lY").onchange=e=>{LB.y=+e.target.value;if(LB.x===LB.y){LB.x=(LB.y+1)%DS[LB.d].cols.length;$("#lX").value=LB.x}labLoad()};
+$("#lReset").onclick=()=>{LB.pts=LB.orig.map((p,i)=>({...p,o:i}));LB.del=[];labDraw()};
+$("#labBtn").onclick=()=>{
+  if(S.busy)return;S.lab=!S.lab;document.body.classList.toggle("labmode",S.lab);
+  $("#main").hidden=S.lab;$("#labMain").hidden=!S.lab;$("#labBtn").textContent=S.lab?"← 検証モードに戻る":"実験モード";
+  if(S.lab){LB.d=S.d;LB.x=S.x;LB.y=S.y;labFill();labLoad();requestAnimationFrame(labDraw)}else{requestAnimationFrame(draw)}
+};
+const roLab=new ResizeObserver(()=>labDraw());roLab.observe($("#lfig"));
+
+/* ---------- 予想と結果 ---------- */
+function panel(animating){
+  const st=stats(),s=S.step;
+  $("#oPred").innerHTML=chip(S.pred,"②で予想");
+  $("#r2").classList.toggle("wait",S.pred==null);
+  const has4=S.judge&&s>=5;
+  $("#oEll").innerHTML=has4?(S.judgeOn?chip(S.judge.cat):'<span class="chip empty">判定は非表示</span>'):chip(null,"④で囲む");
+  $("#r4").classList.toggle("wait",!has4);
+  const done=S.showR&&st&&S.rAnim>=1,rc=done?catOfR(st.r):null;
+  $("#oR").innerHTML=chip(rc,"⑤で計算");$("#r5").classList.toggle("wait",rc==null);
+  const mk=$("#mk"),pk=$("#pk"),sl=$("#rSlider"),sliding=s===5&&!S.showR;
+  sl.hidden=!sliding;$("#rbox").classList.toggle("slide",sliding);
+  if(sliding&&+sl.value!==S.rPred)sl.value=S.rPred;
+  $("#rlab").textContent=sliding?"あなたの予想 r":"相関係数 r";
+  if(S.showR&&st){const r=st.r*S.rAnim;$("#rv").textContent=r.toFixed(3);mk.style.display="block";mk.style.left=((r+1)/2*100)+"%"}
+  else{$("#rv").textContent=sliding?(S.rPredSet?S.rPred.toFixed(2):"?"):"—";mk.style.display="none"}
+  pk.style.display=S.showR&&S.rPredSet?"block":"none";pk.style.left=((S.rPred+1)/2*100)+"%";
+  const rd=$("#rdiff");
+  if(done&&S.rPredSet){const df=Math.abs(st.r-S.rPred);rd.hidden=false;
+    rd.innerHTML=`<span>予想 <b>${S.rPred.toFixed(2)}</b> → 実際 <b style="color:var(--ink)">${st.r.toFixed(2)}</b></span><span>差 <b>${df.toFixed(2)}</b> ${df<=0.05?"ぴったり!":df<=0.15?"おしい!":df<=0.3?"まずまず":"大きくずれた"}</span>`}
+  else rd.hidden=true;
+  if(animating)return;
+  let g="";
+  if(rc!=null){
+    const d=Math.abs(S.pred-rc);
+    g=d===0?"予想どおり!なぜこの関係になるのか、理由を考えよう。":`予想とのずれ:${d}段階。予想「${CATS[S.pred]}」→ 結果「${CATS[rc]}」。どうしてずれたのか考えよう。`;
+    if(S.judge&&S.judge.cat!==rc)g+=" 楕円の判定とも違ったね。";
+  }
+  $("#gap").textContent=g;$("#gap").hidden=!g;
+}
+
+/* ---------- 記録 ---------- */
+let logs=store.get("corrlab.logs",[]);
+$("#saveBtn").onclick=()=>{
+  const st=stats();
+  if(!$("#t1").value.trim()){toast("理由を書いてから記録しよう");$("#t1").focus();return}
+  logs.unshift({at:new Date().toLocaleString("ja-JP"),ds:ds().name,x:xn(),y:yn(),n:st.n,pred:S.pred,ell:S.judge?S.judge.cat:null,r:+st.r.toFixed(3),rc:catOfR(st.r),rp:S.rPredSet?S.rPred:null,tp:S.mode==="lesson"?`お題${S.li+1}`:"自学",t1:$("#t1").value.trim()});
+  store.set("corrlab.logs",logs);S.saved=true;saveDraft();$("#t1").disabled=true;$("#saveBtn").hidden=true;ui();stepFocus();toast("記録しました");
+  shareReflection(logs[0]);
+  const g=$("#guide");g.classList.remove("flash");void g.offsetWidth;g.classList.add("flash");
+};
+const logText=g=>`${g.tp?"["+g.tp+"]":""}【${g.x} × ${g.y}】(${g.ds}・${g.n}点)\n予想:${CATS[g.pred]} / 楕円:${g.ell==null?"なし":CATS[g.ell]} / r=${g.r}(${CATS[g.rc]})${g.rp!=null?" / rの予想 "+g.rp:""}\n考察:${g.t1}${g.t2?"\n"+g.t2:""}`;
+function renderLog(){
+  $("#logBody").innerHTML=logs.length?logs.map((g,i)=>`<div class="rec"><div class="row" style="justify-content:space-between"><b>${g.tp?`<span class="mbadge" style="margin:0 6px 0 0">${esc(g.tp)}</span>`:""}${esc(g.x)} × ${esc(g.y)}</b><span class="note">${esc(g.at)}</span></div>
+  <div class="row" style="flex-wrap:wrap;margin-top:4px;font-size:12px">予想 ${chip(g.pred)} 楕円 ${chip(g.ell,"なし")} r = <b>${esc(g.r)}</b> ${chip(g.rc)}${g.rp!=null?` <span>rの予想 <b>${esc(g.rp)}</b></span>`:""}</div>
+  <p><b>考察:</b>${esc(g.t1)}${g.t2?"<br>"+esc(g.t2):""}</p>
+  <div style="text-align:right"><button class="ib" data-del="${i}">削除</button></div></div>`).join(""):'<p class="note">まだ記録はありません。⑥で考察を書いたら「この結果を記録」を押そう。</p>';
+}
+$("#logBtn").onclick=()=>{renderLog();open("#logOv")};
+$("#logBody").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;logs.splice(+b.dataset.del,1);store.set("corrlab.logs",logs);renderLog()};
+$("#logCopy").onclick=async()=>{if(!logs.length)return;try{await navigator.clipboard.writeText(logs.map(logText).join("\n\n"));toast("コピーしました。提出先に貼り付けよう")}catch(e){toast("コピーできませんでした")}};
+let delArm=0;
+$("#logDel").onclick=e=>{if(Date.now()-delArm>2500){delArm=Date.now();e.currentTarget.textContent="もう一度押すと消去";setTimeout(()=>{$("#logDel").textContent="全消去"},2500);return}logs=[];store.set("corrlab.logs",logs);renderLog();$("#logDel").textContent="全消去"};
+
+/* ---------- データ追加 ---------- */
+function renderImp(){
+  $("#impList").innerHTML=custom.length?'<span class="lab">追加したデータ</span>'+custom.map((c,i)=>`<div class="row rec" style="justify-content:space-between"><span>${esc(c.name)}</span><button class="ib" data-rm="${i}">削除</button></div>`).join(""):"";
+}
+$("#impBtn").onclick=()=>{renderImp();$("#impMsg").textContent="";open("#impOv")};
+$("#impFile").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$("#impText").value=r.result;if(!$("#impName").value)$("#impName").value=f.name.replace(/\.[^.]+$/,"")};r.readAsText(f,"utf-8")};
+$("#impAdd").onclick=()=>{
+  const t=$("#impText").value.trim();if(!t){$("#impMsg").textContent="データを貼り付けてください";return}
+  let p;try{p=parseCSV(t)}catch(e){p=null}
+  if(!p||p.cols.length<2||p.rows.length<3){$("#impMsg").textContent="数値の列が2つ以上・3行以上必要です";return}
+  custom.push({name:$("#impName").value.trim()||"追加データ "+(custom.length+1),csv:t});store.set("corrlab.custom",custom);
+  buildDS();S.d=DS.length-1;S.x=0;S.y=1;
+  $("#impText").value="";$("#impName").value="";$("#impFile").value="";close("#impOv");go(1);toast(`追加しました(数値の列 ${p.cols.length}個・${p.rows.length}行)`);
+};
+$("#impList").onclick=e=>{const b=e.target.closest("[data-rm]");if(!b)return;custom.splice(+b.dataset.rm,1);store.set("corrlab.custom",custom);buildDS();S.d=0;S.x=0;S.y=1;renderImp();renderPair();renderAll()};
+
+document.querySelectorAll(".ov").forEach(o=>o.addEventListener("click",e=>{if(e.target===o||e.target.closest("[data-close]")){o.classList.remove("open")}}));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){saveDraft();document.querySelectorAll(".ov.open").forEach(o=>o.classList.remove("open"))}});
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),2200)}
+new MutationObserver(()=>draw()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>draw());
+
+/* ---------- Firebase で考察を共有 ---------- */
+const FIREBASE_CONFIG={apiKey:"AIzaSyBzilpwM_go_FdAQtBAqzbhl7cqzXAMqRQ",authDomain:"soukankeisuu-7b060.firebaseapp.com",projectId:"soukankeisuu-7b060",storageBucket:"soukankeisuu-7b060.firebasestorage.app",messagingSenderId:"559863756486",appId:"1:559863756486:web:515bfc4479773a9abe89c7",measurementId:"G-GMMFLB93FS"};
+const FB_COL="corr_reflections";      /* 保存先のコレクション名 */
+const BOARD_MAX=11;                   /* 1つのお題で表示する人数 */
+const ADMIN_HASH="5dd8b597ec4c191a6e4710ca824a6c7e21098ca395c67f530a9870e551a9f4e3"; /* 管理者コマンドのSHA-256 */
+const FB={db:null,ok:false};
+const loadJS=src=>new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=src;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+(async()=>{
+  try{
+    const V="10.12.2";
+    await loadJS(`https://cdn.jsdelivr.net/npm/firebase@${V}/firebase-app-compat.js`);
+    await loadJS(`https://cdn.jsdelivr.net/npm/firebase@${V}/firebase-firestore-compat.js`);
+    firebase.initializeApp(FIREBASE_CONFIG);FB.db=firebase.firestore();FB.ok=true;$("#adminBtn").classList.add("on");
+  }catch(e){FB.ok=false;$("#adminBtn").classList.add("ng")}
+})();
+const clientId=(()=>{let id=store.get("corrlab.cid",null);if(!id){id=Math.random().toString(36).slice(2,10)+Date.now().toString(36);store.set("corrlab.cid",id)}return id})();
+async function shareReflection(rec){
+  if(S.mode!=="lesson")return;
+  if(!FB.ok){toast("記録しました(共有サーバーに接続できないため、この端末だけに保存)");return}
+  try{
+    await FB.db.collection(FB_COL).doc(`${clientId}_${S.li}`).set({...rec,topic:S.li,client:clientId,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    toast("記録して、クラスに共有しました");
+  }catch(e){toast("記録しました(共有には失敗しました)")}
+}
+async function sha256(t){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return ""}}
+$("#adminBtn").onclick=()=>{$("#pwIn").value="";$("#pwMsg").textContent="";open("#pwOv");setTimeout(()=>$("#pwIn").focus(),60)};
+const tryPw=async()=>{if(await sha256($("#pwIn").value.trim())===ADMIN_HASH){close("#pwOv");openBoard()}else{$("#pwMsg").textContent="コマンドがちがいます"}};
+$("#pwOk").onclick=tryPw;$("#pwIn").addEventListener("keydown",e=>{if(e.key==="Enter")tryPw()});
+
+const BD={t:0,unsub:null,items:[],seen:new Set(),focus:-1};
+function openBoard(){
+  $("#bTabs").innerHTML=LESSON.map((L,i)=>`<button data-t="${i}" aria-pressed="${i===BD.t}">お題${i+1}<small>${esc(L.x)} × ${esc(L.y)}</small></button>`).join("");
+  $("#board").classList.add("open");subBoard();
+}
+function subBoard(){
+  if(BD.unsub){BD.unsub();BD.unsub=null}
+  BD.items=[];BD.seen=new Set();renderBoard(true);
+  if(!FB.ok){$("#bGrid").innerHTML=`<div class="bempty">共有サーバー(Firebase)に接続できません。<br>インターネット接続と、ファイルの公開場所を確認してください。</div>`;$("#bGrid").style.gridTemplateColumns="1fr";return}
+  BD.unsub=FB.db.collection(FB_COL).where("topic","==",BD.t).onSnapshot(snap=>{
+    BD.items=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds??1e12)-(b.createdAt?.seconds??1e12));
+    renderBoard(false);
+  },err=>{$("#bGrid").innerHTML=`<div class="bempty">データを読み込めませんでした。<br><small>${esc(err.message||"")}</small></div>`});
+}
+function fitText(el,max){let s=max;el.style.fontSize=s+"px";while(s>14&&el.scrollHeight>el.clientHeight+1){s-=1;el.style.fontSize=s+"px"}}
+function renderBoard(first){
+  const L=LESSON[BD.t],list=BD.items.slice(0,BOARD_MAX),n=list.length,g=$("#bGrid");
+  $("#bTabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.t===BD.t));
+  $("#bStat").innerHTML=`<b>${BD.items.length}</b> 人${BD.items.length>BOARD_MAX?`(先着${BOARD_MAX}人を表示)`:""}`;
+  if(!n){g.style.gridTemplateColumns="1fr";g.style.gridTemplateRows="1fr";g.innerHTML=`<div class="bempty">${first&&FB.ok?"読み込み中…":`お題${BD.t+1}「${esc(L.x)} × ${esc(L.y)}」<br>まだ考察は届いていません`}</div>`;return}
+  const cols=n<=1?1:n<=4?2:n<=6?3:n<=9?3:4,rows=Math.ceil(n/cols);
+  g.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;g.style.gridTemplateRows=`repeat(${rows},minmax(0,1fr))`;
+  g.innerHTML=list.map((it,i)=>`<div class="bc ${BD.seen.size&&!BD.seen.has(it.id)?"new":""}" data-i="${i}">
+    <div class="bmeta"><span class="bno">${i+1}</span><button class="bdel" data-del="${esc(it.id)}">削除</button></div>
+    <p class="btext">${esc(it.t1||"")}</p></div>`).join("");
+  list.forEach(it=>BD.seen.add(it.id));
+  const base=Math.max(18,Math.min(40,Math.floor(g.clientHeight/rows/5.2)));
+  g.querySelectorAll(".btext").forEach(p=>fitText(p,base));
+  if(BD.focus>=0)showFocus(Math.min(BD.focus,n-1));
+}
+$("#bTabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;BD.t=+b.dataset.t;subBoard()};
+let delArmId=null,delArmT=0;
+$("#bGrid").onclick=async e=>{
+  const d=e.target.closest("[data-del]");
+  if(d){e.stopPropagation();const id=d.dataset.del;
+    if(delArmId!==id||Date.now()-delArmT>2500){delArmId=id;delArmT=Date.now();d.classList.add("arm");d.textContent="もう一度で削除";setTimeout(()=>{if(d.isConnected){d.classList.remove("arm");d.textContent="削除"}},2500);return}
+    try{await FB.db.collection(FB_COL).doc(id).delete()}catch(err){toast("削除できませんでした")}return}
+  const c=e.target.closest(".bc");if(c)showFocus(+c.dataset.i);
+};
+let clrArm=0;
+$("#bClear").onclick=async e=>{
+  if(!FB.ok||!BD.items.length)return;
+  if(Date.now()-clrArm>3000){clrArm=Date.now();e.currentTarget.textContent=`本当に${BD.items.length}件を削除?もう一度押す`;setTimeout(()=>{$("#bClear").textContent="このお題を全部削除"},3000);return}
+  $("#bClear").textContent="このお題を全部削除";
+  try{const b=FB.db.batch();BD.items.forEach(it=>b.delete(FB.db.collection(FB_COL).doc(it.id)));await b.commit();toast("削除しました")}catch(err){toast("削除できませんでした")}
+};
+function showFocus(i){
+  const list=BD.items.slice(0,BOARD_MAX),it=list[i];if(!it){closeFocus();return}
+  BD.focus=i;$("#bfMeta").innerHTML=`<span class="bno">${i+1}</span>お題${BD.t+1}:${esc(LESSON[BD.t].x)} × ${esc(LESSON[BD.t].y)}`;
+  $("#bfText").textContent=it.t1||"";$("#bfPrev").disabled=i<=0;$("#bfNext").disabled=i>=list.length-1;$("#bFocus").classList.add("open");
+}
+function closeFocus(){BD.focus=-1;$("#bFocus").classList.remove("open")}
+$("#bfPrev").onclick=()=>showFocus(BD.focus-1);$("#bfNext").onclick=()=>showFocus(BD.focus+1);$("#bfClose").onclick=closeFocus;
+$("#bClose").onclick=()=>{closeFocus();if(BD.unsub){BD.unsub();BD.unsub=null}$("#board").classList.remove("open")};
+document.addEventListener("keydown",e=>{if(!$("#board").classList.contains("open"))return;
+  if($("#bFocus").classList.contains("open")){if(e.key==="ArrowRight")showFocus(Math.min(BD.focus+1,Math.min(BD.items.length,BOARD_MAX)-1));if(e.key==="ArrowLeft"&&BD.focus>0)showFocus(BD.focus-1);if(e.key==="Escape")closeFocus()}});
+addEventListener("resize",()=>{if($("#board").classList.contains("open"))renderBoard(false)});
+
+layout();S.step=1;renderAll();openMode();
+if(document.fonts)document.fonts.ready.then(()=>{layout();draw()});
+}
+</script>
+</body>
+</html>
